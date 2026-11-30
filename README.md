@@ -47,3 +47,7 @@ Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; 
 ## Exact finite-schema encoding
 
 [MR64 and sparse8](include/niron_nice_exact.h) attain exact fixed-width cardinality bounds under known schemas/counts. MR64 supports products up to 2^64, including zero-bit singleton fields and unaligned bit output; reciprocal decoding. Separate from A0/A2. [Omega mathematical model and research limits](docs/OMEGA.md). New kernels are scalar; no SIMD or universal compression claim.
+
+## Static schema compiler
+
+`python3 generator/schema.py examples/radices.json codec.h --word 32 --name game` produces a standalone C99 header with exact contiguous bucket planning, independent prefix quotients, scalar MR32/MR64, and MR32 AVX2/NEON batch decoding when built for those ISAs. See [schema contract](docs/SCHEMA.md). The input/output are rank words, not yet a portable dense byte stream. No runtime generator required.

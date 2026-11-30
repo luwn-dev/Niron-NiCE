@@ -14,3 +14,5 @@
 Do not claim universal compression, first-ever mixed radix, or unmeasured speed. Preserve historical implementations and benchmark provenance. Publish only verified current artifacts, SHA-256 and signed provenance. Proposed package identifiers: niron-nice (PyPI/crates/npm), niron_nice (C), scoped @luwn-dev/niron-nice if available. Registry ownership and trademark clearance are separate checks.
 
 [Omega](OMEGA.md): conditional cardinality, finite-language and type-class ranking, phrase equivalence and exact finite graph optimization. Python research oracles are not production codecs. Preserve A0/A2 compatibility and prove benefits before changing default wire formats.
+
+Schema prototype: exact contiguous partition, static independent quotient lowering and MR32 AVX2/NEON batch kernels. Next: densely packed byte interface, MR64 vector variants, platform dispatch, code-size/latency/throughput measurements, comparison with equivalent bitpacking schema generators. See [SCHEMA](SCHEMA.md).
