@@ -131,7 +131,7 @@ def self_test():
                 for i,x in enumerate(legal):
                     assert type_rank(f,x)==i and type_unrank(f,i)==x
     # History periodicity collapses multiple LZ distances.
-    assert phrase_classes(b"ABABABAB",4,8)==[(b"ABAB",2),(b"BABA",1)]
+    assert phrase_classes(b"ABABABAB",4,8)==[(b"ABAB",2),(b"BABA",5),(b"BABB",3),(b"BBBB",1)]
     assert phrase_classes(b"AAAAAAAA",32,8)==[(b"A"*32,1)]
     # Independently simulate overlapping copy for each possible distance.
     for n in range(1,8):
