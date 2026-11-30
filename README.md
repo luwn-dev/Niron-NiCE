@@ -43,3 +43,7 @@ if (!status)
 The exact frame contract and upstream provenance are in [FORMAT.md](docs/FORMAT.md). Original 602-byte SysV x86-64 kernels and A2 binaries are preserved in [reference/genesis](reference/genesis/README.md) for independent comparison; the trusted kernels are not exposed as safe public decoders. B5 uses reciprocal multiply with exact correction. Portable scalar implementation first; generalized mixed radix, SIMD, schema compiler and public container versioning are planned, not current features. [Roadmap](docs/ROADMAP.md).
 
 Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; no affiliation with the ICE networking library libnice. The proposed .nice extension is provisional, not a registered media type or trademark claim.
+
+## Exact finite-schema encoding
+
+[MR64 and sparse8](include/niron_nice_exact.h) attain exact fixed-width cardinality bounds under known schemas/counts. MR64 supports products up to 2^64, including zero-bit singleton fields and unaligned bit output; reciprocal decoding. Separate from A0/A2. [Omega mathematical model and research limits](docs/OMEGA.md). New kernels are scalar; no SIMD or universal compression claim.
