@@ -1,1 +1,45 @@
 # Niron-NiCE
+
+**Niron Cardinality Encoding — bounded, allocation-free encoding for structured records.**
+
+[![Codec CI](https://github.com/luwn-dev/Niron-NiCE/actions/workflows/ci.yml/badge.svg)](https://github.com/luwn-dev/Niron-NiCE/actions/workflows/ci.yml) · [Русский](README.ru.md) · [Apache-2.0](LICENSE)
+
+Experimental portable C99 library for pairs of a payload byte and category rank 0–20. Compatible with the experimental Genesis A0/A2 frame; not a general-purpose byte compressor.
+
+| Mode | Payload bytes (n records, s nonzero ranks) |
+|---|---|
+| Raw8 | n, if s=0 |
+| Dense16 | 2n |
+| Prefix | ceil((9n+5s)/8) |
+| Mask M8 | n+ceil(n/8)+s |
+| B5/64 | 8 ceil(n/5) |
+| Adaptive A2 | Smallest allowed global representation or fixed 256-record block plan |
+
+No allocation, external runtime calls, input-sized scratch, or guard bytes. Caller owns the buffers. The checked decoder validates before writing. Canonical encoding is not integrity protection; authenticate untrusted transport separately. Maximum 21845 records per frame, inherited from Genesis. Five C API functions are declared in [niron_nice.h](include/niron_nice.h).
+
+## Build
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Or compile src/niron_nice.c directly with your C99 toolchain and include directory. For freestanding WebAssembly use `sh scripts/build-wasm.sh` (Clang + LLD), then `node tests/test_wasm.mjs`.
+
+```c
+#include "niron_nice.h"
+uint8_t records[] = {42, 0, 17, 3};
+uint8_t frame[32], decoded[4];
+size_t encoded = 0, written = 0;
+int status = niron_nice_encode(records, sizeof records, NIRON_NICE_ALL,
+                               frame, sizeof frame, &encoded);
+if (!status)
+    status = niron_nice_decode(frame, encoded, decoded, sizeof decoded, &written);
+```
+
+## Format and research
+
+The exact frame contract and upstream provenance are in [FORMAT.md](docs/FORMAT.md). Original 602-byte SysV x86-64 kernels and A2 binaries are preserved in [reference/genesis](reference/genesis/README.md) for independent comparison; the trusted kernels are not exposed as safe public decoders. B5 uses reciprocal multiply with exact correction. Portable scalar implementation first; generalized mixed radix, SIMD, schema compiler and public container versioning are planned, not current features. [Roadmap](docs/ROADMAP.md).
+
+Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; no affiliation with the ICE networking library libnice. The proposed .nice extension is provisional, not a registered media type or trademark claim.

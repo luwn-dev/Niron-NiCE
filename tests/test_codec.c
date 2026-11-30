@@ -40,7 +40,7 @@ int main(void) {
     CHECK(niron_nice_decode(known,sizeof known,out,sizeof out,&w)==0 && w==4);
     CHECK(out[0]==42 && out[1]==1 && out[2]==255 && out[3]==20);
     CHECK(niron_nice_encode(out,4,16,frame,sizeof frame,&w)==0 && w==sizeof known && !memcmp(known,frame,w));
-    known[14]=1; CHECK(niron_nice_validate(known,sizeof known,&w)==2); known[14]=0;
+    known[13]=1; CHECK(niron_nice_validate(known,sizeof known,&w)==2); known[13]=0;
     known[15]=0xff; known[16]=0xff; CHECK(niron_nice_validate(known,sizeof known,&w)==2);
     for(size_t n=0;n<300;++n) {
         for(size_t i=0;i<n;++i) { input[2*i]=(uint8_t)random32(); input[2*i+1]=(uint8_t)(random32()%21); }
