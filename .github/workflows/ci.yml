@@ -19,15 +19,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tests/test_genesis.py
+      - run: python3 tests/test_exact.py
       - name: Sanitizers
         run: |
           cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude src/niron_nice.c tests/test_codec.c -o /tmp/nice-test
           /tmp/nice-test
+          cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude src/niron_nice_exact.c tests/test_exact.c -o /tmp/nice-exact
+          /tmp/nice-exact
       - name: Freestanding code size
         run: |
           cc -Os -ffreestanding -fno-builtin -fno-stack-protector -c -Iinclude src/niron_nice.c -o /tmp/nice.o
           size /tmp/nice.o
           nm -u /tmp/nice.o
+          cc -Os -ffreestanding -fno-builtin -fno-stack-protector -c -Iinclude src/niron_nice_exact.c -o /tmp/nice-exact.o
+          size /tmp/nice-exact.o
+          nm -u /tmp/nice-exact.o
   wasm:
     runs-on: ubuntu-24.04
     steps:
