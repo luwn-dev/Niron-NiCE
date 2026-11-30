@@ -42,8 +42,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang lld
       - run: sh scripts/build-wasm.sh
       - run: node tests/test_wasm.mjs
-      - run: wc -c build-wasm/niron_nice.wasm
+      - run: node tests/test_exact_wasm.mjs
+      - run: wc -c build-wasm/*.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: niron-nice-wasm
-          path: build-wasm/niron_nice.wasm
+          path: build-wasm/*.wasm
