@@ -1,0 +1,1 @@
+Pinned reference files from [Genesis aeaaa6d](https://github.com/luwn-dev/Niron-Genesis/tree/aeaaa6dcc5ffd77347483c2fd1c9ee16b1f27117). Apache-2.0. Original trusted kernels and A2 encoder/decoder HEX are kept unchanged for interoperability checks, not linked to the public API. See upstream contracts for their original benchmark evidence.

@@ -1,0 +1,7 @@
+# Experimental frame compatibility
+
+Genesis A0/A2: mode byte, little-endian u64 record count (0..21845), then exactly one payload. Modes 0–4 are raw8, dense16, LSB-first 9/14-bit prefix (zero rank: value<<1; otherwise value<<6 | rank<<1 | 1), mask (flags then up to eight values then nonzero ranks), B5 (five value bytes padded with zero, three little-endian bytes of Horner base-21 ranks for actual records). All tails canonical, exact EOF. Mode 5 requires nonempty count and one mode 0–4 per consecutive group of up to 256 records. No recursive modes. Decoder accepts any canonical mode, not only minimum size.
+
+Planning chooses minimum exact length, tie lower mode; mode 5 only when strictly smaller than global. Mask specifies allowed base modes; no cost-first policy in this API. Status 0/2/3 success/invalid/limit. Byte lengths include the header. Caller supplies disjoint, live, immutable input and adequate output; library cannot validate C pointer lifetime. Decode validates before writing. No checksum, magic or version in inherited frame. A separate public .nice container must be versioned and must not silently change existing frame semantics.
+
+Upstream: [Genesis aeaaa6d](https://github.com/luwn-dev/Niron-Genesis/tree/aeaaa6dcc5ffd77347483c2fd1c9ee16b1f27117), [A2 contract](https://github.com/luwn-dev/Niron-Genesis/blob/aeaaa6dcc5ffd77347483c2fd1c9ee16b1f27117/adaptive/blocks/README.md), [block mathematics](https://github.com/luwn-dev/Niron-Genesis/blob/aeaaa6dcc5ffd77347483c2fd1c9ee16b1f27117/docs/NICE_BLOCKS.md).
