@@ -128,15 +128,26 @@ static inline int @read_conditional(const uint8_t *src,size_t len,size_t n,uint6
 }
 
 static inline size_t @choice(const uint64_t *v,size_t n,unsigned allowed,unsigned *mode){
-    size_t dense=0,one=0,runs=1;
-    (void)@size(n,&dense);(void)@size(1,&one);
-    for(size_t i=1;i<n;++i)runs+=!@same(v+(i-1)*@FIELDS,v+i*@FIELDS);
-    size_t rle=runs*(1+one);
-    size_t sparse=(n*@ACTIVE+7)/8+(@sparse_bits(v,n)+7)/8;
+    size_t dense=0;
+    (void)@size(n,&dense);
     *mode=0;
-    if((allowed&2u)&&rle<dense){dense=rle;*mode=1;}
-    if((allowed&4u)&&sparse<dense){dense=sparse;*mode=2;}
-    if(allowed&8u){
+    if(allowed&2u){
+        size_t one=0,runs=1;
+        (void)@size(1,&one);
+        for(size_t i=1;i<n;++i)runs+=!@same(v+(i-1)*@FIELDS,v+i*@FIELDS);
+        size_t rle=runs*(1+one);
+        if(rle<dense){dense=rle;*mode=1;}
+    }
+    if(allowed&4u){
+        size_t mask=(n*@ACTIVE+7)/8;
+        if(mask<dense){
+            size_t sparse=mask+(@sparse_bits(v,n)+7)/8;
+            if(sparse<dense){dense=sparse;*mode=2;}
+        }
+    }
+    /* Every conditional group consumes at least one count bit.
+       A tied lower bound cannot beat the earlier mode. */
+    if((allowed&8u)&&((n*@ACTIVE+15)/16+7)/8<dense){
         size_t conditional=@conditional(v,n,NULL);
         if(conditional<dense){dense=conditional;*mode=3;}
     }
@@ -151,6 +162,7 @@ static inline int @adaptive_plan_mask(const uint64_t *v,size_t n,size_t elements
     if(n&&!v)return 2;
     for(size_t i=0;i<n;++i)for(unsigned j=0;j<@FIELDS;++j)
         if(v[i*@FIELDS+j]>@maxval[j])return 2;
+    if(allowed==1u){*mode=0;*bytes=bound;return 0;}
     size_t dense=bound-1,total=0;
     unsigned selected=1;
     for(size_t i=0;i<n;){
