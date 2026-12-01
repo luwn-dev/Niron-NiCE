@@ -17,12 +17,18 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+      - if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
+          cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-neon
+          /tmp/wire-oracle-neon
   compatibility:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: python3 tests/test_genesis.py
       - run: python3 tests/test_exact.py
+      - run: python3 tests/test_profile.py
       - run: python3 research/omega_reference.py
       - name: Explicit scalar and AVX2 schema paths
         run: |
@@ -33,6 +39,15 @@ jobs:
           /tmp/schema-sanitized
           cc -std=c99 -O2 -mavx2 -Wall -Wextra -Werror /tmp/schema/test_schema.c -o /tmp/schema-avx2
           if grep -qw avx2 /proc/cpuinfo; then /tmp/schema-avx2; else echo 'AVX2 unavailable; compiled only'; fi
+      - name: Randomized wire oracle and exact-sized buffers
+        run: |
+          python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
+          cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-scalar
+          /tmp/wire-oracle-scalar
+          if grep -qw avx2 /proc/cpuinfo; then
+            cc -std=c99 -O1 -mavx2 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-avx2
+            /tmp/wire-oracle-avx2
+          fi
       - name: Sanitizers
         run: |
           cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude src/niron_nice.c tests/test_codec.c -o /tmp/nice-test
@@ -76,7 +91,35 @@ jobs:
           fi
       - run: |
           if grep -qw avx2 /proc/cpuinfo; then
-            python3 benchmarks/wire_bench.py --avx2
+            python3 benchmarks/wire_bench.py --avx2 --json wire.json
           else
-            python3 benchmarks/wire_bench.py
+            python3 benchmarks/wire_bench.py --json wire.json
           fi
+
+      - run: python3 generator/select_profile.py wire.json game selected.h --objective speed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wire-${{ matrix.os }}
+          path: |
+            wire.json
+            selected.h
+
+  external-benchmark:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y liblz4-dev libzstd-dev
+      - run: |
+          set -o pipefail
+          if grep -qw avx2 /proc/cpuinfo; then
+            python3 benchmarks/competitor_bench.py --avx2 | tee external.txt
+          else
+            python3 benchmarks/competitor_bench.py | tee external.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: external-${{ matrix.os }}
+          path: external.txt

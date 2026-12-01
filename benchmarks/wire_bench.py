@@ -7,6 +7,8 @@ No compression format headers, no allocator inside timed decode.
 """
 import argparse
 import math
+import json
+import re
 import os
 from pathlib import Path
 import platform
@@ -97,7 +99,11 @@ static volatile uint64_t sink;
         exe=tmp/"wire"
         sp.run([cc,"-std=c99","-O3","-fno-tree-vectorize",*flags,str(tmp/"wire.c"),"-o",str(exe)],check=True)
         print(f"WIRE {name} rows={n} fields={fields} bitpack_bits={bw} nice_bits={mw}",flush=True)
-        print(sp.check_output([exe],text=True),end="",flush=True)
+        result=sp.check_output([exe],text=True)
+        print(result,end="",flush=True)
+        measurements={}
+        for mode,size,ns in re.findall(r"^(\w+) (\d+) bytes ([0-9.]+) ns/record",result,re.M):
+            measurements[mode]={"payload_bytes":int(size),"ns_per_row":float(ns)}
         # Isolate all live decoder code/data, including outlined helpers.
         # Each object has one exported wrapper; no benchmark or other codec.
         for mode,fn in (("bitpack","bp"),("nice","mr"),("tree","tree"),("simd","simd")):
@@ -109,13 +115,18 @@ static volatile uint64_t sink;
             sp.run([cc,"-std=c99","-Os","-ffreestanding","-fno-builtin","-fno-stack-protector","-fno-tree-vectorize",*flags,"-c",str(source),"-o",str(obj)],check=True)
             sizes=sp.check_output(["size",str(obj)],text=True).splitlines()[-1].split()
             print("OBJECT",mode,"text/data/bss",*sizes[:3],flush=True)
+            measurements[mode]["object_bytes"]=sum(map(int,sizes[:3]))
+        return {"schema":rad,"word":cap,"rows":n,"profiles":measurements}
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--avx2",action="store_true")
+    parser.add_argument("--json",type=Path,help="write machine-specific measurements")
     args=parser.parse_args()
     flags=["-mavx2"] if args.avx2 else []
     cc=os.environ.get("CC","cc")
     print("HOST",platform.machine(),sp.check_output([cc,"--version"],text=True).splitlines()[0],flags,flush=True)
-    for name,rad in CASES.items():
-        run(name,rad,65536,8,cc,flags)
+    measurements={name:run(name,rad,65536,8,cc,flags) for name,rad in CASES.items()}
+    if args.json:
+        cpuinfo=Path("/proc/cpuinfo")
+        args.json.write_text(json.dumps({"version":1,"machine":platform.machine(),"compiler":sp.check_output([cc,"--version"],text=True).splitlines()[0],"flags":flags,"cpuinfo":cpuinfo.read_text() if cpuinfo.exists() else None,"cases":measurements},indent=2)+"\n")
