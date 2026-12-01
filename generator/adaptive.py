@@ -335,12 +335,17 @@ static inline int @adaptive_unpack(const uint8_t *src,size_t len,size_t n,uint64
 }
 '''
 
-def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True):
+def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u64"):
     if type(decoder_mask) is not int or not 1<=decoder_mask<=15 or not decoder_mask&1:
         raise ValueError("decoder mask must include dense mode and fit four bits")
     groups,bits=partition(rad,cap)
     if not rad or not bits:
         raise ValueError("adaptive profile requires at least one nonconstant field")
+    if consumer not in ("u8","u16","u32","u64","sum"):
+        raise ValueError("invalid consumer")
+    if consumer!="sum" and max(rad)>2**int(consumer[1:]):
+        raise ValueError("field exceeds consumer width")
+    output_type="uint64_t" if consumer=="sum" else f"uint{consumer[1:]}_t"
     source=generate(rad,cap,name)
     checks=[]
     off=0
@@ -363,6 +368,13 @@ def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True):
             write += [f"        for(unsigned j=0;j<{len(g)}u;++j)out[row*{len(rad)}u+{field}u+j]=0;"]
         off+=w;field+=len(g)
     write+=["    }","}"]
+    if consumer!="u64":
+        write[0]=write[0].replace("uint64_t *out",output_type+" *out")
+    if consumer=="sum":
+        write=[line.replace(f"out[row*{len(rad)}u+", "out[row*"+str(len(rad))+"u+") for line in write]
+        write=[line[:line.index("out[")]+"*out+=digits[j];" if "out[" in line and "=digits[j];" in line else line for line in write if not ("out[" in line and "=0;" in line)]
+        # Preserve the loop prefix preceding the output assignment.
+    
     binom=[[math.comb(i,j) if j<=i else 0 for j in range(17)] for i in range(17)]
     matrix=lambda a:",".join("{"+",".join(map(str,row))+"}" for row in a)
     # Specialize uniform nonzero power-of-two alphabets. A group of at
@@ -420,6 +432,57 @@ def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True):
         pos+=need;
         if(!out){{base+=g;continue;}}"""
     t=TEMPLATE
+    if consumer!="u64":
+        # Encoder and input contracts remain u64. Only generated consumer
+        # functions have a different destination type.
+        t=t.replace("uint64_t *out",output_type+" *out")
+        t=t.replace("uint64_t row[@FIELDS]",output_type+" row[@FIELDS]")
+        t=t.replace("    if(src&&len&&src[0]==0)return @unpack_tree(src+1,len-1,n,out,elements);\n","")
+    if consumer=="sum":
+        t=t.replace("    if(out)for(size_t i=0;i<n*@FIELDS;++i)out[i]=0;\n","")
+        t=t.replace("if(out)out[i*@FIELDS+f]=rank+1;","if(out)*out+=rank+1;")
+        t=t.replace("uint64_t row[@FIELDS];","uint64_t row=0;")
+        t=t.replace("if(k>n-i||one>len-pos||(!out&&@dense_valid(src+pos,one,1)))return 2;","if(k>n-i||one>len-pos||@dense_valid(src+pos,one,1))return 2;")
+        t=t.replace("@dense_write(src+pos,1,row);\n                for(size_t t=0;t<k;++t)for(unsigned j=0;j<@FIELDS;++j)out[(i+t)*@FIELDS+j]=row[j];","row=0;@dense_write(src+pos,1,&row);\n                *out+=k*row;")
+        t=t.replace("if(out)@dense_write(src,n,out);\n        else if(@dense_valid(src,len,n))return 2;","if(@dense_valid(src,len,n))return 2;\n        if(out)@dense_write(src,n,out);")
+        t=t.replace("if(out)@dense_write(src+1,n,out);\n        else if(@dense_valid(src+1,len-1,n))return 2;","if(@dense_valid(src+1,len-1,n))return 2;\n        if(out)@dense_write(src+1,n,out);")
+        t=t.replace("out?out+i*@FIELDS:NULL","out")
+        read=read.replace("out[@index(base+j)]=", "*out+=").replace("if(out)out[@index(t)]=", "if(out)*out+=")
+        if uniform:
+            # Values determine sum independently of support positions.
+            # Do not reconstruct the support, even for an arbitrary rank.
+            value_sum=f"        if(out){{for(unsigned j=0;j<k;++j){{*out+=(values&UINT64_C({(1<<w)-1}))+1;values>>={w}u;}}}}\n        base+=g;continue;"
+            if w==0:
+                value_sum="        if(out)*out+=k;\n        base+=g;continue;"
+            elif w==1:
+                value_sum="""        if(out){
+#if defined(__GNUC__) || defined(__clang__)
+            *out+=k+(unsigned)__builtin_popcountll(values);
+#else
+            uint64_t v=values;while(v){*out+=1;v&=v-1;}*out+=k;
+#endif
+        }
+        base+=g;continue;"""
+                # The fast window contains bits from the following group.
+                value_sum=value_sum.replace("if(out){","if(out){\n            values&=(UINT64_C(1)<<k)-1;",1)
+            group_reader=group_reader.replace("if(!out){base+=g;continue;}",value_sum)
+            # Avoid generating unreachable support reconstruction and
+            # per-position writes when the entire group can be reduced.
+            a=t.index("        uint64_t mask=0;",t.index("static inline int @read_conditional"))
+            b=t.index("        base+=g;",a)
+            t=t[:a]+t[b:]
+        start=t.index("static inline int @adaptive_unpack(")
+        t=t[:start]+"""static inline int @adaptive_sum(const uint8_t *src,size_t len,size_t n,uint64_t *result){
+    size_t bound=0;
+    if(!result)return 2;
+    int rc=@adaptive_bound(n,&bound);
+    if(rc)return rc;
+    uint64_t acc=0;
+    rc=@read_adaptive(src,len,n,&acc);
+    if(!rc)*result=acc;
+    return rc;
+}
+"""
     replacements={"@NF":str(len(rad)),"@NA":str(sum(r>1 for r in rad)),"@NB":str(bits),
                   "@MAX":",".join(f"UINT64_C({r-1})" for r in rad),
                   "@WIDTH":",".join(str((r-2).bit_length() if r>1 else 0) for r in rad),
@@ -443,5 +506,6 @@ if __name__=="__main__":
     p.add_argument("--name",default="nice_schema")
     p.add_argument("--modes",type=int,default=15,choices=range(1,16,2))
     p.add_argument("--no-fast-window",action="store_true")
+    p.add_argument("--consumer",choices=("u8","u16","u32","u64","sum"),default="u64")
     a=p.parse_args()
-    a.output.write_text(generate_adaptive(json.loads(a.schema.read_text()),a.word,a.name,a.modes,not a.no_fast_window),encoding="utf-8")
+    a.output.write_text(generate_adaptive(json.loads(a.schema.read_text()),a.word,a.name,a.modes,not a.no_fast_window,a.consumer),encoding="utf-8")
