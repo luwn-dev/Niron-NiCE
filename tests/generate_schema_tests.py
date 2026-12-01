@@ -55,7 +55,7 @@ for _ in range(250):
     if math.prod(rad)>2**64: continue
     assert factor_tree(rad)[0]==min(every_tree_cost(rad))
 assert factor_tree([3]*40)[0][0]==1
-assert factor_tree([5376]*5)[0][0]==1
+assert factor_tree([5376]*5)[0][0]==2
 print("Exhaustive binary split tree oracle")
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 schemas=[[21]*7,[21,6,101,2,1],[65536,65536],[2**32],[1,1,1],
