@@ -35,6 +35,26 @@ def partition(radices, cap):
 
 
 
+
+def quotient_magic(d, w, max_rank):
+    """Choose exact correction-free ceil multiplier when possible.
+
+    With B=2**w and m=ceil(B/d), the approximate quotient never
+    underestimates. On each quotient interval the error grows with x;
+    at complete interval ends it grows with the quotient because d*m>=B.
+    Therefore checking the last complete interval and the final endpoint
+    is necessary and sufficient on the entire range [0,max_rank].
+    """
+    assert 1 < d < 2**w and d <= max_rank < 2**w
+    b = 2**w
+    m = (b+d-1)//d
+    q = max_rank//d
+    endpoints = [max_rank, q*d-1]
+    if all((x*m)//b == x//d for x in endpoints):
+        return m, False
+    return b//d, True
+
+
 def dense_api(name, groups, bits):
     """Fixed schema, record-major packed LSB-first ranks; no frame header."""
     nfields = sum(map(len, groups))
@@ -158,7 +178,9 @@ def vector64(name, pre, prefixes, g, p):
         if i==len(g) or d>=p: expr="_mm256_setzero_si256()"
         elif d==1: expr="v"
         elif d&(d-1)==0: expr=f"_mm256_srli_epi64(v,{d.bit_length()-1})"
-        else: expr=f"{pre}_div64(v,UINT64_C({d}),UINT64_C({2**64//d}))"
+        else:
+            m,correct=quotient_magic(d,64,p-1)
+            expr=f"{pre}_div64(v,UINT64_C({d}),UINT64_C({m}))" if correct else f"{pre}_hi(v,_mm256_set1_epi64x((long long)UINT64_C({m})))"
         lines += [f"    __m256i q{i}={expr};"]
     for i,r in enumerate(g):
         lines += [f"    _mm256_storeu_si256((__m256i *)(void *)(out+{i}u*stride),_mm256_sub_epi64(q{i},{pre}_lo(q{i+1},_mm256_set1_epi64x((long long)UINT64_C({r%2**64})))));"]
@@ -181,7 +203,9 @@ def vector64(name, pre, prefixes, g, p):
         if i==len(g) or d>=p: expr="vdupq_n_u64(0)"
         elif d==1: expr="v"
         elif d&(d-1)==0: expr=f"vshrq_n_u64(v,{d.bit_length()-1})"
-        else: expr=f"{pre}_div64(v,UINT64_C({d}),UINT64_C({2**64//d}))"
+        else:
+            m,correct=quotient_magic(d,64,p-1)
+            expr=f"{pre}_div64(v,UINT64_C({d}),UINT64_C({m}))" if correct else f"{pre}_hi(v,vdupq_n_u64(UINT64_C({m})))"
         lines += [f"    uint64x2_t q{i}={expr};"]
     for i,r in enumerate(g):
         lines += [f"    vst1q_u64(out+{i}u*stride,vsubq_u64(q{i},{pre}_lo(q{i+1},vdupq_n_u64(UINT64_C({r%2**64})))));"]
@@ -238,10 +262,13 @@ def generate(radices, cap, name):
             elif d&(d-1)==0:
                 lines += [f"    const {typ} {q}=x>>{d.bit_length()-1};"]
             else:
-                m=2**w//d
+                m,correct=quotient_magic(d,w,p-1)
                 hi=f"({typ})(((uint64_t)x*{c(m)})>>32)" if w==32 else f"{name}_hi64(x,{c(m)})"
-                lines += [f"    const {typ} t{i}={hi};",
-                          f"    const {typ} {q}=t{i}+({typ})(x-t{i}*{c(d)}>={c(d)});"]
+                if correct:
+                    lines += [f"    const {typ} t{i}={hi};",
+                              f"    const {typ} {q}=t{i}+({typ})(x-t{i}*{c(d)}>={c(d)});"]
+                else:
+                    lines += [f"    const {typ} {q}={hi};"]
         for i,r in enumerate(g):
             # For full-width radix the next quotient is zero, so multiplication by 0 is exact.
             lines += [f"    out[{i}u*stride]=q{i}-q{i+1}*{c(r%(2**w))};"]
@@ -253,11 +280,13 @@ def generate(radices, cap, name):
         if w==32:
             # One schema constant per instruction; no lookup table.
             lines += ["#if defined(__AVX2__)",
-                      f"static inline __m256i {pre}_vdiv(__m256i x,uint32_t d,uint32_t m) {{",
-                      "    __m256i a=_mm256_set1_epi32((int)m), b=_mm256_set1_epi32((int)d);",
+                      f"static inline __m256i {pre}_hi32(__m256i x,uint32_t m) {{",
+                      "    __m256i a=_mm256_set1_epi32((int)m);",
                       "    __m256i ev=_mm256_mul_epu32(x,a);",
                       "    __m256i od=_mm256_mul_epu32(_mm256_srli_epi64(x,32),a);",
-                      "    __m256i q=_mm256_or_si256(_mm256_srli_epi64(ev,32),_mm256_and_si256(od,_mm256_set1_epi64x(-4294967296LL)));",
+                      "    return _mm256_or_si256(_mm256_srli_epi64(ev,32),_mm256_and_si256(od,_mm256_set1_epi64x(-4294967296LL)));", "}",
+                      f"static inline __m256i {pre}_vdiv(__m256i x,uint32_t d,uint32_t m) {{",
+                      f"    __m256i q={pre}_hi32(x,m),b=_mm256_set1_epi32((int)d);",
                       "    __m256i r=_mm256_sub_epi32(x,_mm256_mullo_epi32(q,b));",
                       "    __m256i sign=_mm256_set1_epi32(INT32_MIN);",
                       "    __m256i ge=_mm256_cmpgt_epi32(_mm256_xor_si256(r,sign),_mm256_xor_si256(_mm256_set1_epi32((int)(d-1)),sign));",
@@ -268,14 +297,18 @@ def generate(radices, cap, name):
                 if i==len(g) or d>=p: expr="_mm256_setzero_si256()"
                 elif d==1: expr="v"
                 elif d&(d-1)==0: expr=f"_mm256_srli_epi32(v,{d.bit_length()-1})"
-                else: expr=f"{pre}_vdiv(v,{c(d)},{c(2**32//d)})"
+                else:
+                    m,correct=quotient_magic(d,32,p-1)
+                    expr=f"{pre}_vdiv(v,{c(d)},{c(m)})" if correct else f"{pre}_hi32(v,{c(m)})"
                 lines += [f"    __m256i q{i}={expr};"]
             if p==1: lines += ["    (void)v;"]
             for i,r in enumerate(g):
                 lines += [f"    _mm256_storeu_si256((__m256i *)(void *)(out+{i}u*stride),_mm256_sub_epi32(q{i},_mm256_mullo_epi32(q{i+1},_mm256_set1_epi32((int){c(r%2**32)}))));"]
             lines += ["}", "#elif defined(__ARM_NEON) || defined(__ARM_NEON__)",
+                      f"static inline uint32x4_t {pre}_hi32(uint32x4_t x,uint32_t m) {{",
+                      "    return vcombine_u32(vshrn_n_u64(vmull_n_u32(vget_low_u32(x),m),32),vshrn_n_u64(vmull_n_u32(vget_high_u32(x),m),32));", "}",
                       f"static inline uint32x4_t {pre}_vdiv(uint32x4_t x,uint32_t d,uint32_t m) {{",
-                      "    uint32x4_t q=vcombine_u32(vshrn_n_u64(vmull_n_u32(vget_low_u32(x),m),32),vshrn_n_u64(vmull_n_u32(vget_high_u32(x),m),32));",
+                      f"    uint32x4_t q={pre}_hi32(x,m);",
                       "    uint32x4_t r=vsubq_u32(x,vmulq_n_u32(q,d));",
                       "    return vsubq_u32(q,vcgeq_u32(r,vdupq_n_u32(d)));", "}",
                       f"static inline void {pre}_vec(const uint32_t *x,uint32_t *out,size_t stride) {{",
@@ -284,7 +317,9 @@ def generate(radices, cap, name):
                 if i==len(g) or d>=p: expr="vdupq_n_u32(0)"
                 elif d==1: expr="v"
                 elif d&(d-1)==0: expr=f"vshrq_n_u32(v,{d.bit_length()-1})"
-                else: expr=f"{pre}_vdiv(v,{c(d)},{c(2**32//d)})"
+                else:
+                    m,correct=quotient_magic(d,32,p-1)
+                    expr=f"{pre}_vdiv(v,{c(d)},{c(m)})" if correct else f"{pre}_hi32(v,{c(m)})"
                 lines += [f"    uint32x4_t q{i}={expr};"]
             if p==1: lines += ["    (void)v;"]
             for i,r in enumerate(g):

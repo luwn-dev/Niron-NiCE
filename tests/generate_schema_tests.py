@@ -5,8 +5,21 @@ import random
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"generator"))
-from schema import generate, partition
+from schema import generate, partition, quotient_magic
 
+# Exhaustively prove endpoint criterion against every x for small word widths.
+for w in range(2,8):
+    for d in range(2,2**w):
+        for maximum in range(d,2**w):
+            m,correct=quotient_magic(d,w,maximum)
+            b=2**w
+            ceil=(b+d-1)//d
+            assert correct == any((x*ceil)//b!=x//d for x in range(maximum+1))
+            for x in range(maximum+1):
+                q=(x*m)//b
+                if correct: q+=int(x-q*d>=d)
+                assert q==x//d
+print("Exhaustive bounded reciprocal criterion (2–7 bit words)")
 rng=random.Random(826)
 for _ in range(500):
     rad=[rng.randrange(1,2**rng.randrange(1,22)) for _ in range(rng.randrange(1,9))]
