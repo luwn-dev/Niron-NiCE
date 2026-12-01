@@ -40,7 +40,7 @@ if (!status)
 
 ## Format and research
 
-The exact frame contract and upstream provenance are in [FORMAT.md](docs/FORMAT.md). Original 602-byte SysV x86-64 kernels and A2 binaries are preserved in [reference/genesis](reference/genesis/README.md) for independent comparison; the trusted kernels are not exposed as safe public decoders. B5 uses reciprocal multiply with exact correction. Portable scalar implementation first; generalized mixed radix, SIMD, schema compiler and public container versioning are planned, not current features. [Roadmap](docs/ROADMAP.md).
+The exact frame contract and upstream provenance are in [FORMAT.md](docs/FORMAT.md). Original 602-byte SysV x86-64 kernels and A2 binaries are preserved in [reference/genesis](reference/genesis/README.md) for independent comparison; the trusted kernels are not exposed as safe public decoders. B5 uses reciprocal multiply with exact correction. The separate static schema compiler provides mixed radix and SIMD; public container versioning remains planned. [Roadmap](docs/ROADMAP.md).
 
 Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; no affiliation with the ICE networking library libnice. The proposed .nice extension is provisional, not a registered media type or trademark claim.
 
@@ -53,3 +53,5 @@ Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; 
 `python3 generator/schema.py examples/radices.json codec.h --word 32 --name game` produces a standalone C99 header with exact contiguous bucket planning, independent prefix quotients, scalar MR32/MR64, and MR32 AVX2/NEON batch decoding when built for those ISAs. See [schema contract](docs/SCHEMA.md). Includes canonical dense bitstream pack/unpack and aligned MR32/MR64 AVX2/NEON batch decoding; see [dense schema](docs/DENSE_SCHEMA.md). No runtime generator required.
 
 [Factor-tree graph optimizer](docs/FACTOR_TREE.md) adds a separate scalar profile with provably minimal structural cost among contiguous binary split trees. [Measured rank-word comparisons](benchmarks/results/2026-12-01-rank-word.md) include slower variants and exact limitations.
+
+[Narrowed SIMD factor trees and checked dense-wire profiles](docs/NARROW_SIMD.md) retain the wire contract and expose direct, scalar-tree and SIMD-tree decoding. [Matched benchmark results](benchmarks/results/2026-12-01-narrowed-wire.md) report both improvements and losing cases. Optimization targets the measured code/data/memory/speed Pareto frontier, not a fixed 2 KiB limit.
