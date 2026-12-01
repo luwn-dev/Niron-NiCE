@@ -51,3 +51,5 @@ Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; 
 ## Static schema compiler
 
 `python3 generator/schema.py examples/radices.json codec.h --word 32 --name game` produces a standalone C99 header with exact contiguous bucket planning, independent prefix quotients, scalar MR32/MR64, and MR32 AVX2/NEON batch decoding when built for those ISAs. See [schema contract](docs/SCHEMA.md). Includes canonical dense bitstream pack/unpack and aligned MR32/MR64 AVX2/NEON batch decoding; see [dense schema](docs/DENSE_SCHEMA.md). No runtime generator required.
+
+[Factor-tree graph optimizer](docs/FACTOR_TREE.md) adds a separate scalar profile with provably minimal structural cost among contiguous binary split trees. [Measured rank-word comparisons](benchmarks/results/2026-12-01-rank-word.md) include slower variants and exact limitations.

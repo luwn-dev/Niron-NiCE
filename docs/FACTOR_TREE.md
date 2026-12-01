@@ -7,3 +7,5 @@ Search all contiguous binary split trees by interval DP. Cost is lexicographic (
 Generated schema_b0_decode_batch_tree uses the same validated aligned rank input and field-major output as existing batch. No allocation or runtime planning. Independent exhaustive small-tree comparisons and native byte/word tests verify the profile. Four-way matched microbenchmark compares sequential, independent scalar, independent SIMD, and factor-tree scalar. The current direct SIMD batch remains default; callers can explicitly select tree. Future: architecture-specific cost weights, SIMD tree narrowing, measured selection and bitstream fusion.
 
 Example: 40 ternary values in 64 bits. Fully independent prefix decoding has 39 nontrivial wide quotient expressions. A factor tree can split 20/20 using one wide non-power-of-two division; each child fits 32 bits. The structural cost does not count all multiplications, stores or machine micro-operations and must not be interpreted as a speedup factor.
+
+[Archived benchmark results and CI provenance](../benchmarks/results/2026-12-01-rank-word.md).
