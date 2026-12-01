@@ -15,7 +15,7 @@ A single leading byte is 0 for the original global dense stream, or 1 for a sequ
 | 2 | LSB-first presence mask over nonconstant fields, row-major, rounded to bytes; concatenated nonzero ranks x-1 with width ceil(log2(radix-1)), rounded to bytes |
 | 3 | Conditional support ranks: consecutive groups of at most 16 active positions, described below |
 
-A nonzero value in a binary field has zero rank bits. Singleton fields have neither mask nor rank bits. Padding is zero. Out-of-range ranks, invalid modes, overlong runs, truncation and trailing bytes are rejected. The decoder accepts legal nonminimal mode choices, not only the encoder's chosen representation. Validation precedes writes; no allocations and no input-sized scratch, with one u64 row of explicit scratch in run mode. Compiler stack usage is not yet measured. This is not a self-describing or authenticated container.
+A nonzero value in a binary field has zero rank bits. Singleton fields have neither mask nor rank bits. Padding is zero. Out-of-range ranks, invalid modes, overlong runs, truncation and trailing bytes are rejected. The decoder accepts legal nonminimal mode choices, not only the encoder's chosen representation. Validation precedes writes; no allocations and no input-sized scratch, with one u64 row of explicit scratch in run mode. Compiler per-function stack reports are available; measured peak stack remains pending. This is not a self-describing or authenticated container.
 
 ## Exact selection
 
@@ -28,7 +28,7 @@ For a block of n rows, B dense bits per row, a nonconstant-field count A, runs R
 
 Select the smallest block payload (ties prefer dense, then runs, then sparse, then conditional). Compare 1 + sum(1 + chosen block payload) against 1 + ceil(total rows * B / 8), prefer global on ties. The result is exact size-optimal among these candidates and fixed block boundaries. It never exceeds original dense bytes + one. This is not a bound for arbitrary lossless compression or an entropy-optimal distribution model.
 
-The byte oracle independently computes each representation with Python integers and verifies exact output. The matched external benchmark includes adaptive decoding alongside dense NiCE, fixed-field bitpacking and LZ4/Zstd pipelines. Further work: entropy/conditional support ranking, variable block boundaries, fewer validation passes, profile-specific adaptive code generation, real distributions and measured stack/code costs.
+The byte oracle independently computes each representation with Python integers and verifies exact output. The matched external benchmark includes adaptive decoding alongside dense NiCE, fixed-field bitpacking and LZ4/Zstd pipelines. Further work: faster conditional unranking, variable block boundaries, profile-specific adaptive code generation, real distributions and measured peak stack/linked code costs.
 
 ## Conditional support extension (mode 3)
 
@@ -39,3 +39,5 @@ The checked reader validates the complete frame before writing any output. Globa
 ## Encoder policy
 
 adaptive_plan_mask and adaptive_pack_mask accept an unsigned mode mask (bits 0..3, bit 0 mandatory, no higher bits). Global dense remains the fallback; mask 3 enables runs, mask 7 additionally enables old sparse masks, and mask 15 enables conditional support. Original entry points use mask 15. Selection is size-minimal only within permitted modes. A smaller mask can reduce planning/decode work, but speed is workload-dependent. All masks share the same decoder. The benchmark includes masks 3, 7 and 15 on the same runner and measures complete NiCE encoding separately; it does not yet measure external compression time.
+
+Disabled modes are not scanned. Sparse mode is skipped when its mask alone cannot beat the current best; conditional mode is skipped when one count bit per group already cannot beat it. Ties still prefer the earlier mode. [Matched measurements and compiler resource reports](../benchmarks/results/2026-12-01-conditional-support.md).
