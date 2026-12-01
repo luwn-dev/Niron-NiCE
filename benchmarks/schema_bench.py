@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Matched rank-word decode benchmark (not a general byte compressor contest).
 
-The three decoders validate the same ranks and produce identical field-major
+The four decoders validate the same ranks and produce identical field-major
 arrays. All timed calls include the validation pass. Dense byte layout size
 is reported separately; unpacking bytes is not included in word timings.
 """
@@ -15,7 +15,7 @@ import sys
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"generator"))
-from schema import generate, partition, quotient_magic
+from schema import generate, partition, quotient_magic, factor_tree
 
 CASES = {
     "base21x7": [21]*7,
@@ -70,6 +70,7 @@ def run(name, rad, n, repetitions, cc, flags):
               "    for(size_t i=0;i<n;++i) schema_b0_unchecked(x[i],out+i,n);",
               "    return 0; }",
               "static NOINLINE int batch(const word *x,size_t n,word *out,size_t cap) {return schema_b0_decode_batch(x,n,out,cap);}",
+              "static NOINLINE int tree(const word *x,size_t n,word *out,size_t cap) {return schema_b0_decode_batch_tree(x,n,out,cap);}",
               "static int cmp(const void *a,const void *b) { double x=*(const double*)a,y=*(const double*)b;return (x>y)-(x<y);}",
               "int main(void) {",
               f"    const size_t n={n}u,reps={repetitions}u;",
@@ -77,17 +78,17 @@ def run(name, rad, n, repetitions, cc, flags):
               "    CHECK(x && out && ref);",
               "    for(size_t i=0;i<n;++i) x[i]=(word)(rng()%((uint64_t)MAX_RANK+1));",
               "    x[0]=0;x[n-1]=MAX_RANK;",
-              "    decoder funcs[]={sequential,direct,batch}; const char *names[]={\"sequential\",\"direct_scalar\",\"batch\"};",
+              "    decoder funcs[]={sequential,direct,batch,tree}; const char *names[]={\"sequential\",\"direct_scalar\",\"batch\",\"tree\"};",
               "    CHECK(sequential(x,n,ref,n*FIELDS)==0);",
-              "    for(unsigned j=0;j<3;++j) {CHECK(funcs[j](x,n,out,n*FIELDS)==0);CHECK(!memcmp(ref,out,n*FIELDS*sizeof(word)));}",
-              "    double samples[3][9];",
-              "    for(unsigned run=0;run<9;++run) for(unsigned shift=0;shift<3;++shift) {",
-              "        unsigned j=(run+shift)%3;",
+              "    for(unsigned j=0;j<4;++j) {CHECK(funcs[j](x,n,out,n*FIELDS)==0);CHECK(!memcmp(ref,out,n*FIELDS*sizeof(word)));}",
+              "    double samples[4][9];",
+              "    for(unsigned run=0;run<9;++run) for(unsigned shift=0;shift<4;++shift) {",
+              "        unsigned j=(run+shift)%4;",
               "        uint64_t start=now_ns();",
               "        for(size_t r=0;r<reps;++r) {CHECK(funcs[j](x,n,out,n*FIELDS)==0);sink+=out[(r*131u)%(n*FIELDS)];}",
               "        samples[j][run]=(double)(now_ns()-start)/(double)(n*reps);",
               "    }",
-              "    for(unsigned j=0;j<3;++j) {qsort(samples[j],9,sizeof(double),cmp);",
+              "    for(unsigned j=0;j<4;++j) {qsort(samples[j],9,sizeof(double),cmp);",
               '        printf("%s %.3f ns/record %.3f GB/s decoded output\\n",names[j],samples[j][4],(double)(sizeof(word)*FIELDS)/samples[j][4]);}',
               "    free(x);free(out);free(ref);return 0; }"]
     with tempfile.TemporaryDirectory() as tmp:
@@ -99,12 +100,12 @@ def run(name, rad, n, repetitions, cc, flags):
         baseline=sum((d-1).bit_length() for d in rad)
         prefixes=[math.prod(rad[:i]) for i in range(len(rad))]
         plans=[quotient_magic(d,w,p-1) for d in prefixes if 1<d<p and d&(d-1)]
-        print(f"CASE {name} rank={w} fields={fields} exact={bits} bitpack={baseline} aligned={w} correction_free={sum(not c for m,c in plans)}/{len(plans)} n={n} reps={repetitions}",flush=True)
+        print(f"CASE {name} rank={w} fields={fields} exact={bits} bitpack={baseline} aligned={w} correction_free={sum(not c for m,c in plans)}/{len(plans)} tree_cost={factor_tree(rad)[0]} n={n} reps={repetitions}",flush=True)
         print(sp.check_output([exe],text=True),end="",flush=True)
         symbols=sp.check_output(["nm","-S","--defined-only",str(exe)],text=True)
         for line in symbols.splitlines():
             parts=line.split()
-            if len(parts)==4 and parts[3] in ("sequential","direct","batch"):
+            if len(parts)==4 and parts[3] in ("sequential","direct","batch","tree"):
                 print("SYMBOL",parts[3],int(parts[1],16),"bytes",flush=True)
 
 

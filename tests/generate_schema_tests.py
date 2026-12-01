@@ -5,7 +5,7 @@ import random
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"generator"))
-from schema import generate, partition, quotient_magic
+from schema import generate, partition, quotient_magic, factor_tree
 
 # Exhaustively prove endpoint criterion against every x for small word widths.
 for w in range(2,8):
@@ -37,6 +37,26 @@ for _ in range(500):
     groups,bits=partition(rad,cap)
     assert (bits,len(groups))==best
 print("500 independently enumerated partition optima")
+# Exhaustive enumeration of the entire binary-tree family on small buckets.
+def every_tree_cost(rad):
+    if len(rad)==1:
+        yield (0,0,0)
+        return
+    p=math.prod(rad)
+    for k in range(1,len(rad)):
+        a=math.prod(rad[:k]); b=math.prod(rad[k:])
+        split=int(a>1 and b>1)
+        div=int(bool(split and a&(a-1)))
+        for lc in every_tree_cost(rad[:k]):
+            for rc in every_tree_cost(rad[k:]):
+                yield (lc[0]+rc[0]+int(div and p>2**32),lc[1]+rc[1]+div,max(lc[2],rc[2])+split)
+for _ in range(250):
+    rad=[rng.randrange(1,2**rng.randrange(1,18)) for _ in range(rng.randrange(1,9))]
+    if math.prod(rad)>2**64: continue
+    assert factor_tree(rad)[0]==min(every_tree_cost(rad))
+assert factor_tree([3]*40)[0][0]==1
+assert factor_tree([5376]*5)[0][0]==1
+print("Exhaustive binary split tree oracle")
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 schemas=[[21]*7,[21,6,101,2,1],[65536,65536],[2**32],[1,1,1],
          [5376]*5,[2**32,2**32],[2**64],[2**64-1],[3,5,7,11,13,17,19,23,29,31],[],[1]*64,[2**64,1,2**64],[21]*40,[2**63+1,1],[2,2**63]]
@@ -100,10 +120,13 @@ for z,rad in enumerate(schemas):
                f"{typ} decoded[{33*len(g)}],digits[{len(g)}],rank=0;",
                f"CHECK({pre}_decode_batch(x,33,decoded,{33*len(g)})==0);",
                f"for(size_t i=0;i<{33*len(g)};++i) CHECK(decoded[i]==want[i]);",
+               f"CHECK({pre}_decode_batch_tree(x,33,decoded,{33*len(g)})==0);",
+               f"for(size_t i=0;i<{33*len(g)};++i) CHECK(decoded[i]==want[i]);",
                f"for(size_t i=0;i<33;++i) {{ CHECK({pre}_decode(x[i],digits)==0);",
                f"for(size_t j=0;j<{len(g)};++j) CHECK(digits[j]==want[j*33+i]);",
                f"CHECK({pre}_rank(digits,&rank)==0 && rank==x[i]); }}",
-               f"CHECK({pre}_decode_batch(x,33,decoded,{33*len(g)-1})==3);"]
+               f"CHECK({pre}_decode_batch(x,33,decoded,{33*len(g)-1})==3);",
+               f"CHECK({pre}_decode_batch_tree(x,33,decoded,{33*len(g)-1})==3);"]
         if p<2**w:
             body += [f"const {typ} bad[2]={{0,{c(p)}}}; decoded[0]=42;",
                      f"CHECK({pre}_decode_batch(bad,2,decoded,{33*len(g)})==2 && decoded[0]==42);"]

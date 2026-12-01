@@ -55,6 +55,86 @@ def quotient_magic(d, w, max_rank):
     return b//d, True
 
 
+
+def factor_tree(radices):
+    """Exact optimizer within contiguous binary split trees.
+
+    Cost lexicographically minimizes wide non-power-of-two divisions,
+    all non-power-of-two divisions, then split dependency depth. A child
+    whose cardinality is one can be erased. This is a structural cost
+    model, not a proof of minimum machine cycles.
+    """
+    if not radices or any(type(r) is not int or r<1 for r in radices) or math.prod(radices)>2**64:
+        raise ValueError("nonempty bounded bucket required")
+    n=len(radices)
+    dp={}
+    for i,r in enumerate(radices):
+        dp[i,i+1]=((0,0,0),i)
+    for length in range(2,n+1):
+        for i in range(n-length+1):
+            j=i+length
+            p=math.prod(radices[i:j])
+            candidates=[]
+            for k in range(i+1,j):
+                a=math.prod(radices[i:k]); b=p//a
+                lc,l=dp[i,k]; rc,r=dp[k,j]
+                split=int(a>1 and b>1)
+                div=int(bool(split and a&(a-1)))
+                cost=(lc[0]+rc[0]+int(div and p>2**32),
+                      lc[1]+rc[1]+div,
+                      max(lc[2],rc[2])+split)
+                candidates.append((cost,k,l,r))
+            cost,k,l,r=min(candidates,key=lambda x:(x[0],x[1]))
+            dp[i,j]=(cost,(k,l,r))
+    return dp[0,n]
+
+
+def emit_tree(pre,g,typ):
+    cost,tree=factor_tree(g)
+    lines=[f"#define {pre.upper()}_TREE_WIDE {cost[0]}u",
+           f"#define {pre.upper()}_TREE_DIV {cost[1]}u",
+           f"#define {pre.upper()}_TREE_DEPTH {cost[2]}u",
+           f"static inline void {pre}_tree_unchecked({typ} x,{typ} *out,size_t stride) {{"]
+    def walk(i,j,t,x):
+        p=math.prod(g[i:j])
+        if p==1:
+            for k in range(i,j):
+                lines.append(f"    out[{k}u*stride]=0;")
+            return
+        if j==i+1:
+            lines.append(f"    out[{i}u*stride]=({typ}){x};")
+            return
+        k,l,r=t
+        a=math.prod(g[i:k]); b=p//a
+        if a==1:
+            walk(i,k,l,"0"); walk(k,j,r,x)
+            return
+        if b==1:
+            walk(i,k,l,x); walk(k,j,r,"0")
+            return
+        w=32 if p<=2**32 else 64
+        lt="uint32_t" if a<=2**32 else "uint64_t"
+        rt="uint32_t" if b<=2**32 else "uint64_t"
+        wt=f"uint{w}_t"
+        q=f"q_{i}_{j}"; lo=f"lo_{i}_{j}"; hi=f"hi_{i}_{j}"
+        expr=f"(({wt}){x}>>{a.bit_length()-1})" if not a&(a-1) else f"(({wt}){x}/UINT{w}_C({a}))"
+        lines.extend([f"    const {wt} {q}={expr};",
+                      f"    const {lt} {lo}=({lt})(({wt}){x}-{q}*UINT{w}_C({a}));",
+                      f"    const {rt} {hi}=({rt}){q};"])
+        walk(i,k,l,lo); walk(k,j,r,hi)
+    if math.prod(g)==1:
+        lines.append("    (void)x;")
+    walk(0,len(g),tree,"x")
+    lines += ["}",f"static inline int {pre}_decode_batch_tree(const {typ} *x,size_t n,{typ} *out,size_t capacity) {{",
+              f"    if(n>SIZE_MAX/sizeof({typ})/{len(g)}u || capacity<n*{len(g)}u) return 3;",
+              "    if(n && (!x || !out)) return 2;"]
+    p=math.prod(g); w=32 if p<=2**32 else 64
+    if p<2**w:
+        lines.append(f"    for(size_t i=0;i<n;++i) if(x[i]>UINT{w}_C({p-1})) return 2;")
+    lines += [f"    for(size_t i=0;i<n;++i) {pre}_tree_unchecked(x[i],out+i,n);","    return 0;","}"]
+    return lines
+
+
 def dense_api(name, groups, bits):
     """Fixed schema, record-major packed LSB-first ranks; no frame header."""
     nfields = sum(map(len, groups))
@@ -277,6 +357,7 @@ def generate(radices, cap, name):
         if p<2**w:
             lines += [f"    if (x>{c(p-1)}) return 2;"]
         lines += [f"    {pre}_unchecked(x,out,1);", "    return 0;", "}"]
+        lines += emit_tree(pre,g,typ)
         if w==32:
             # One schema constant per instruction; no lookup table.
             lines += ["#if defined(__AVX2__)",
