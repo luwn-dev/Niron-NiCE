@@ -11,3 +11,5 @@
 - Canonical dense schema serialization, MR64 AVX2/AArch64 NEON, proof-based correction-free reciprocals and matched rank-word microbenchmark.
 
 - Exact contiguous factor-tree graph optimization, separate checked scalar decode profile and archived matched benchmark results.
+
+- Expanded independent randomized wire tests and exact-sized sanitizer coverage; LZ4/Zstd comparisons, offline measured profile selection, and experimental adaptive schema blocks (dense/runs/sparse), preserving previous wire formats.
