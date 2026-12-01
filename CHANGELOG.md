@@ -15,3 +15,5 @@
 - Expanded independent randomized wire tests and exact-sized sanitizer coverage; LZ4/Zstd comparisons, offline measured profile selection, and experimental adaptive schema blocks (dense/runs/sparse), preserving previous wire formats.
 
 - Experimental conditional support mode 3 with exact colex ranks, bounded 16-position groups, uniform-domain specialization, set-bit sparse decoding, explicit encoder mode masks and lower-bound planner pruning. Exhaustive support enumeration, matched external comparisons, NiCE encode timings and isolated resource reports.
+
+- Proven bounded conditional bit windows, direct singleton/full-support reconstruction and compile-time adaptive mode restrictions; matched previous/current decoding and isolated object comparisons.
