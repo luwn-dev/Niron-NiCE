@@ -335,7 +335,7 @@ static inline int @adaptive_unpack(const uint8_t *src,size_t len,size_t n,uint64
 }
 '''
 
-def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u64"):
+def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u64",support_profile="scalar"):
     if type(decoder_mask) is not int or not 1<=decoder_mask<=15 or not decoder_mask&1:
         raise ValueError("decoder mask must include dense mode and fit four bits")
     groups,bits=partition(rad,cap)
@@ -425,7 +425,49 @@ def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u6
         uint64_t values=window>>(countbits+width);
         pos+=need;
         if(!out){{base+=g;continue;}}"""
+    if support_profile not in ("scalar","tiled"):
+        raise ValueError("invalid support profile")
+    if support_profile=="tiled" and (consumer=="sum" or not uniform or not window_helper):
+        raise ValueError("tiled supports require a uniform bounded-window materializing consumer")
     t=TEMPLATE
+    if support_profile=="tiled":
+        # The checked parser still determines variable-length boundaries.
+        # On the write pass collect independent groups in one bounded tile.
+        # A partial final group has the same colex rank in a 16-position
+        # superset: its already-validated rank implies all higher bits zero.
+        begin=t.index("static inline int @read_conditional")
+        end=t.index("\n}\n",begin)+3
+        function=t[begin:end]
+        vec_guard="#if defined(__AVX2__) || (defined(__aarch64__) && (defined(__ARM_NEON) || defined(__ARM_NEON__)))"
+        tiled=function.replace("    for(size_t base=0;base<total;){","""#if defined(__AVX2__)
+    enum {tile=16};
+#else
+    enum {tile=8};
+#endif
+    uint16_t ranks[tile],counts[tile],masks[tile];
+    uint64_t packed[tile];
+    unsigned fill=0;size_t first=0;
+    for(size_t base=0;base<total;){""")
+        a=tiled.index("        uint64_t mask=0;")
+        b=tiled.index("        base+=g;",a)+len("        base+=g;")
+        tiled=tiled[:a]+f"""        if(!fill)first=base;
+        ranks[fill]=(uint16_t)x;counts[fill]=(uint16_t)k;packed[fill]=values;
+        ++fill;base+=g;
+        if(fill==tile||base==total){{
+            if(fill==tile)niron_nice_support16_vec(ranks,counts,masks);
+            else for(unsigned z=0;z<fill;++z)masks[z]=niron_nice_support16_binary(ranks[z],counts[z]);
+            for(unsigned z=0;z<fill;++z){{
+                uint64_t mask=masks[z],v=packed[z];
+                while(mask){{
+                    unsigned j=@lowbit(mask);mask&=mask-1;
+                    out[@index(first+16u*z+j)]=(v&UINT64_C({(1<<w)-1}))+1;
+                    v>>={w}u;
+                }}
+            }}
+            fill=0;
+        }}"""+tiled[b:]
+        t=t[:begin]+vec_guard+"\n"+tiled+"#else\n"+function+"#endif\n"+t[end:]
+        t='#include "niron_nice_support.h"\n'+t
     if consumer!="u64":
         # Encoder and input contracts remain u64. Only generated consumer
         # functions have a different destination type.
@@ -500,6 +542,7 @@ if __name__=="__main__":
     p.add_argument("--name",default="nice_schema")
     p.add_argument("--modes",type=int,default=15,choices=range(1,16,2))
     p.add_argument("--no-fast-window",action="store_true")
+    p.add_argument("--support-profile",choices=("scalar","tiled"),default="scalar")
     p.add_argument("--consumer",choices=("u8","u16","u32","u64","sum"),default="u64")
     a=p.parse_args()
-    a.output.write_text(generate_adaptive(json.loads(a.schema.read_text()),a.word,a.name,a.modes,not a.no_fast_window,a.consumer),encoding="utf-8")
+    a.output.write_text(generate_adaptive(json.loads(a.schema.read_text()),a.word,a.name,a.modes,not a.no_fast_window,a.consumer,a.support_profile),encoding="utf-8")

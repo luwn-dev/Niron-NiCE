@@ -23,6 +23,7 @@ jobs:
           python3 tests/test_support16.py
           python3 tests/test_restricted_adaptive.py
           python3 tests/test_consumers.py
+          python3 tests/test_tiled_support.py
           python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
           cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-neon
           /tmp/wire-oracle-neon
@@ -40,6 +41,9 @@ jobs:
       - run: python3 tests/test_support16.py
       - run: python3 tests/test_restricted_adaptive.py
       - run: python3 tests/test_consumers.py
+      - run: |
+          python3 tests/test_tiled_support.py
+          if grep -qw avx2 /proc/cpuinfo; then python3 tests/test_tiled_support.py --avx2; fi
       - run: python3 research/omega_reference.py
       - name: Explicit scalar and AVX2 schema paths
         run: |
@@ -150,6 +154,11 @@ jobs:
           else
             python3 benchmarks/support_profiles.py --json support.json | tee support.txt
           fi
+          if grep -qw avx2 /proc/cpuinfo; then
+            python3 benchmarks/tiled_support_bench.py --avx2 | tee tiled.txt
+          else
+            python3 benchmarks/tiled_support_bench.py | tee tiled.txt
+          fi
           python3 generator/select_support.py support.json support-selected.h --distribution sparse
           printf '#include "support-selected.h"\nint main(void){uint16_t r=0,k=1,m=0;return niron_nice_support16_selected(&r,&k,1,&m,1)||m!=1;}\n' > support-check.c
           flags=""
@@ -167,3 +176,4 @@ jobs:
             support.txt
             support.json
             support-selected.h
+            tiled.txt
