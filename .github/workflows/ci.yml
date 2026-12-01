@@ -22,6 +22,7 @@ jobs:
           python3 tests/test_adaptive_schema.py
           python3 tests/test_support16.py
           python3 tests/test_restricted_adaptive.py
+          python3 tests/test_consumers.py
           python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
           cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-neon
           /tmp/wire-oracle-neon
@@ -35,6 +36,7 @@ jobs:
       - run: python3 tests/test_adaptive_schema.py
       - run: python3 tests/test_support16.py
       - run: python3 tests/test_restricted_adaptive.py
+      - run: python3 tests/test_consumers.py
       - run: python3 research/omega_reference.py
       - name: Explicit scalar and AVX2 schema paths
         run: |
@@ -131,6 +133,7 @@ jobs:
           set -o pipefail
           python3 benchmarks/adaptive_resources.py | tee resources.txt
           python3 benchmarks/conditional_window_bench.py | tee window.txt
+          python3 benchmarks/consumer_bench.py | tee consumers.txt
       - uses: actions/upload-artifact@v4
         with:
           name: external-${{ matrix.os }}
@@ -138,3 +141,4 @@ jobs:
             external.txt
             resources.txt
             window.txt
+            consumers.txt
