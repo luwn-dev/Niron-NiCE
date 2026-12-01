@@ -67,6 +67,11 @@ static inline int @count(const uint8_t *src,size_t len,size_t *pos,unsigned g,un
 static inline size_t @index(size_t t){
     return @INDEX;
 }
+#if defined(__GNUC__) || defined(__clang__)
+#define @CTZ(x) ((unsigned)__builtin_ctzll(x))
+#else
+#define @CTZ(x) @lowbit(x)
+#endif
 static inline unsigned @lowbit(uint64_t x){
 #if defined(__GNUC__) || defined(__clang__)
     return (unsigned)__builtin_ctzll(x);
@@ -103,21 +108,25 @@ static inline size_t @conditional(const uint64_t *v,size_t n,uint8_t *dst){
     }
     return (pos+7)/8;
 }
+@WINDOW_HELPER
 static inline int @read_conditional(const uint8_t *src,size_t len,size_t n,uint64_t *out,size_t *used){
     size_t pos=0,total=n*@ACTIVE;
     if(out)for(size_t i=0;i<n*@FIELDS;++i)out[i]=0;
     for(size_t base=0;base<total;){
         unsigned g=(unsigned)(total-base<16?total-base:16),k=0;
         uint64_t x=0;
-        if(@count(src,len,&pos,g,&k))return 2;
-        if(@take(src,len,&pos,@bwidth[g][k],&x)||x>=@binom[g][k])return 2;
-@FAST_VALUES
+@READ_GROUP
         uint64_t mask=0;
-        unsigned bound=g;
-        for(unsigned j=k;j;--j){
-            unsigned i=bound-1;
-            while(@binom[i][j]>x)--i;
-            x-=@binom[i][j];mask|=UINT64_C(1)<<i;bound=i;
+        if(k==1)mask=UINT64_C(1)<<x;
+        else if(k==g)mask=(UINT64_C(1)<<g)-1;
+        else if(k){
+            unsigned bound=g;
+            for(unsigned j=k;j>1;--j){
+                unsigned i=bound-1;
+                while(@binom[i][j]>x)--i;
+                x-=@binom[i][j];mask|=UINT64_C(1)<<i;bound=i;
+            }
+            mask|=UINT64_C(1)<<x;
         }
 @READ_VALUES
         base+=g;
@@ -155,7 +164,7 @@ static inline size_t @choice(const uint64_t *v,size_t n,unsigned allowed,unsigne
 }
 static inline int @adaptive_plan_mask(const uint64_t *v,size_t n,size_t elements,unsigned allowed,unsigned *mode,size_t *bytes){
     size_t bound=0;
-    if(!mode||!bytes||!(allowed&1u)||allowed>15u)return 2;
+    if(!mode||!bytes||!(allowed&1u)||(allowed&~@DECODER_MASK))return 2;
     int rc=@adaptive_bound(n,&bound);
     if(rc)return rc;
     if(elements<n*@FIELDS)return 3;
@@ -175,7 +184,7 @@ static inline int @adaptive_plan_mask(const uint64_t *v,size_t n,size_t elements
     *mode=selected;*bytes=1+(selected?total:dense);return 0;
 }
 static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsigned *mode,size_t *bytes){
-    return @adaptive_plan_mask(v,n,elements,15u,mode,bytes);
+    return @adaptive_plan_mask(v,n,elements,@DECODER_MASK,mode,bytes);
 }
 static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_t *dst){
     size_t written=0;
@@ -235,7 +244,7 @@ static inline int @adaptive_pack_mask(const uint64_t *v,size_t n,size_t elements
     *written=bytes;return 0;
 }
 static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint8_t *dst,size_t cap,size_t *written){
-    return @adaptive_pack_mask(v,n,elements,15u,dst,cap,written);
+    return @adaptive_pack_mask(v,n,elements,@DECODER_MASK,dst,cap,written);
 }
 @DENSE_WRITE
 /* Independent dense validation without writing any output. */
@@ -255,7 +264,7 @@ static inline int @read_block(const uint8_t *src,size_t len,size_t n,unsigned mo
         else if(@dense_valid(src,len,n))return 2;
         *used=b;return 0;
     }
-    if(mode==1){
+    if((@DECODER_MASK&2u)&&mode==1){
         size_t one=0,pos=0,i=0;(void)@size(1,&one);
         uint64_t row[@FIELDS];
         while(i<n){
@@ -270,8 +279,8 @@ static inline int @read_block(const uint8_t *src,size_t len,size_t n,unsigned mo
         }
         *used=pos;return 0;
     }
-    if(mode==3)return @read_conditional(src,len,n,out,used);
-    if(mode!=2)return 2;
+    if((@DECODER_MASK&8u)&&mode==3)return @read_conditional(src,len,n,out,used);
+    if(!(@DECODER_MASK&4u)||mode!=2)return 2;
     size_t maskbits=n*@ACTIVE,mask=(maskbits+7)/8;
     if(mask>len)return 2;
     if(maskbits%8&&(src[mask-1]>>(maskbits%8)))return 2;
@@ -306,6 +315,7 @@ static inline int @read_adaptive(const uint8_t *src,size_t len,size_t n,uint64_t
         size_t k=n-i<@BLOCK?n-i:@BLOCK,used=0;
         if(pos>=len)return 2;
         unsigned mode=src[pos++];
+        if(mode>3||!(@DECODER_MASK&(1u<<mode)))return 2;
         int rc=@read_block(src+pos,len-pos,k,mode,out?out+i*@FIELDS:NULL,&used);
         if(rc)return rc;
         pos+=used;i+=k;
@@ -325,7 +335,9 @@ static inline int @adaptive_unpack(const uint8_t *src,size_t len,size_t n,uint64
 }
 '''
 
-def generate_adaptive(rad,cap,name):
+def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True):
+    if type(decoder_mask) is not int or not 1<=decoder_mask<=15 or not decoder_mask&1:
+        raise ValueError("decoder mask must include dense mode and fit four bits")
     groups,bits=partition(rad,cap)
     if not rad or not bits:
         raise ValueError("adaptive profile requires at least one nonconstant field")
@@ -373,13 +385,48 @@ def generate_adaptive(rad,cap,name):
             if(@take(src,len,&pos,@swidth[f],&x)||x>=@maxval[f])return 2;
             if(out)out[@index(t)]=x+1;
         }"""
+    # For small uniform alphabets a whole group occupies <=57 bits
+    # (including its unary count), so one 64-bit window suffices at
+    # every possible starting bit offset. Prove this from all g,k.
+    group_reader="""        if(@count(src,len,&pos,g,&k))return 2;
+        if(@take(src,len,&pos,@bwidth[g][k],&x)||x>=@binom[g][k])return 2;
+"""+fast
+    window_helper=""
+    if uniform and fast_window and max(min(k+1,g)+(math.comb(g,k)-1).bit_length()+k*w for g in range(1,17) for k in range(g+1))<=57:
+        window_helper="""static inline uint64_t @window(const uint8_t *src,size_t bytes){
+    uint64_t x=0;
+    if(bytes>=8){
+        return (uint64_t)src[0]|((uint64_t)src[1]<<8)|((uint64_t)src[2]<<16)|((uint64_t)src[3]<<24)|
+               ((uint64_t)src[4]<<32)|((uint64_t)src[5]<<40)|((uint64_t)src[6]<<48)|((uint64_t)src[7]<<56);
+    }
+    for(size_t j=0;j<bytes;++j)x|=(uint64_t)src[j]<<(8*j);
+    return x;
+}"""
+        group_reader=f"""        size_t i=pos/8;
+        if(i>=len)return 2;
+        unsigned shift=(unsigned)(pos%8);
+        size_t remain=len-i;
+        unsigned avail=(unsigned)((remain>=8?64:remain*8)-shift);
+        uint64_t window=@window(src+i,remain)>>shift;
+        unsigned cw=avail<g?avail:g;
+        k=@CTZ((~window)|(UINT64_C(1)<<cw));
+        if(k==cw&&cw<g)return 2;
+        unsigned countbits=k<g?k+1:g;
+        unsigned width=@bwidth[g][k],need=countbits+width+k*{w}u;
+        if(need>avail)return 2;
+        x=(window>>countbits)&((UINT64_C(1)<<width)-1);
+        if(x>=@binom[g][k])return 2;
+        uint64_t values=window>>(countbits+width);
+        pos+=need;
+        if(!out){{base+=g;continue;}}"""
     t=TEMPLATE
     replacements={"@NF":str(len(rad)),"@NA":str(sum(r>1 for r in rad)),"@NB":str(bits),
                   "@MAX":",".join(f"UINT64_C({r-1})" for r in rad),
                   "@WIDTH":",".join(str((r-2).bit_length() if r>1 else 0) for r in rad),
                   "@MAP":",".join(str(i) for i,r in enumerate(rad) if r>1),
                   "@INDEX":"t" if len(active)==len(rad) else "(t/@ACTIVE)*@FIELDS+@fieldmap[t%@ACTIVE]",
-                  "@FAST_VALUES":fast,"@READ_VALUES":read,
+                  "@READ_GROUP":group_reader,"@WINDOW_HELPER":window_helper,"@READ_VALUES":read,
+                  "@DECODER_MASK":str(decoder_mask)+"u",
                   "@BINOM":matrix(binom),"@BWIDTH":matrix([[(max(1,x)-1).bit_length() for x in row] for row in binom]),
                   "@DENSE_WRITE":"\n".join(write),"@RANK_CHECKS":"\n".join(checks)}
     for k,v in replacements.items():t=t.replace(k,v)
@@ -394,5 +441,7 @@ if __name__=="__main__":
     p.add_argument("schema",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--word",type=int,choices=(32,64),default=32)
     p.add_argument("--name",default="nice_schema")
+    p.add_argument("--modes",type=int,default=15,choices=range(1,16,2))
+    p.add_argument("--no-fast-window",action="store_true")
     a=p.parse_args()
-    a.output.write_text(generate_adaptive(json.loads(a.schema.read_text()),a.word,a.name),encoding="utf-8")
+    a.output.write_text(generate_adaptive(json.loads(a.schema.read_text()),a.word,a.name,a.modes,not a.no_fast_window),encoding="utf-8")
