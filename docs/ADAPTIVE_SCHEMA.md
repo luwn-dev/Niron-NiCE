@@ -13,6 +13,7 @@ A single leading byte is 0 for the original global dense stream, or 1 for a sequ
 | 0 | Existing dense schema bitstream for that block, byte padded |
 | 1 | Sequence of one-byte run lengths minus one (1..128 rows), each followed by one dense row, byte padded |
 | 2 | LSB-first presence mask over nonconstant fields, row-major, rounded to bytes; concatenated nonzero ranks x-1 with width ceil(log2(radix-1)), rounded to bytes |
+| 3 | Conditional support ranks: consecutive groups of at most 16 active positions, described below |
 
 A nonzero value in a binary field has zero rank bits. Singleton fields have neither mask nor rank bits. Padding is zero. Out-of-range ranks, invalid modes, overlong runs, truncation and trailing bytes are rejected. The decoder accepts legal nonminimal mode choices, not only the encoder's chosen representation. Validation precedes writes; no allocations and no input-sized scratch, with one u64 row of explicit scratch in run mode. Compiler stack usage is not yet measured. This is not a self-describing or authenticated container.
 
@@ -23,7 +24,14 @@ For a block of n rows, B dense bits per row, a nonconstant-field count A, runs R
 - Dense: ceil(n B / 8).
 - Runs: R (1 + ceil(B / 8)).
 - Sparse: ceil(n A / 8) + ceil(sum of w_j over nonzero values / 8).
+- Conditional: ceil(sum over groups of min(k+1,g) + bit_length(binomial(g,k)-1) + sum of w_j over nonzero values, all divided by 8).
 
-Select the smallest block payload (ties prefer dense, then runs, then sparse). Compare 1 + sum(1 + chosen block payload) against 1 + ceil(total rows * B / 8), prefer global on ties. The result is exact size-optimal among these candidates and fixed block boundaries. It never exceeds original dense bytes + one. This is not a bound for arbitrary lossless compression or an entropy-optimal distribution model.
+Select the smallest block payload (ties prefer dense, then runs, then sparse, then conditional). Compare 1 + sum(1 + chosen block payload) against 1 + ceil(total rows * B / 8), prefer global on ties. The result is exact size-optimal among these candidates and fixed block boundaries. It never exceeds original dense bytes + one. This is not a bound for arbitrary lossless compression or an entropy-optimal distribution model.
 
 The byte oracle independently computes each representation with Python integers and verifies exact output. The matched external benchmark includes adaptive decoding alongside dense NiCE, fixed-field bitpacking and LZ4/Zstd pipelines. Further work: entropy/conditional support ranking, variable block boundaries, fewer validation passes, profile-specific adaptive code generation, real distributions and measured stack/code costs.
+
+## Conditional support extension (mode 3)
+
+Flatten active (nonconstant) positions in row-major order inside a block. Split into consecutive groups of g=min(16, remaining active positions). If k positions are nonzero, emit k one bits and a zero terminator, except when k=g (no terminator). Then emit the colex rank S=sum_{j=1..k} binomial(p_j,j), where p_j are ascending zero-based positions. Its exact fixed width is bit_length(binomial(g,k)-1). Next emit each nonzero value minus one in its original field's nonzero rank width, in ascending position order. No group padding; zero padding only at the block end. A zero-bit rank is allowed at cardinality one. The count is explicitly encoded, not free side information. The group count and support rank uniquely determine the support, with exact cardinality bound conditional on k; this is not globally entropy-optimal. Fixed 16-position groups bound combinatorial work. Pascal and width tables are compile-time constants (867 bytes before compiler elimination/alignment). Uniform power-of-two nonzero domains with width <=4 support a single packed value read per group and skip unranking during validation, since all value combinations are valid. General domains verify each rank. Existing mode 0/1/2 streams remain decodable. Old decoders do not support mode 3; experimental format, no forward-compatibility guarantee.
+
+The checked reader validates the complete frame before writing any output. Global dense delegates to the existing checked dense decoder directly; block dense and run expansion use a private unchecked writer only after validation on immutable input. Sparse masks iterate set bits and bound every value read; no input-sized scratch. The code generator does not assume AVX2/BMI2 for these scalar changes.

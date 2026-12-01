@@ -49,6 +49,24 @@ static inline int @take(const uint8_t *src,size_t len,size_t *pos,unsigned w,uin
     if(i>len || (i==len && shift) || (w && (size_t)((shift+w+7)/8)>len-i))return 2;
     *x=@get(src,*pos,w);*pos+=w;return 0;
 }
+/* Peek no further than the declared input; a final truncated-unary
+ * count may occupy fewer than g bits. */
+static inline int @count(const uint8_t *src,size_t len,size_t *pos,unsigned g,unsigned *k){
+    size_t i=*pos/8;
+    unsigned shift=(unsigned)(*pos%8);
+    if(i>=len)return 2;
+    size_t avail=len-i;
+    unsigned w=avail>=3?g:(unsigned)(8*avail-shift);
+    if(w>g)w=g;
+    uint64_t x=@get(src,*pos,w);
+    unsigned count=0;
+    while(count<w&&(x&1u)){++count;x>>=1;}
+    if(count==w&&w<g)return 2;
+    *pos+=count<g?count+1:g;*k=count;return 0;
+}
+static inline size_t @index(size_t t){
+    return @INDEX;
+}
 static inline unsigned @lowbit(uint64_t x){
 #if defined(__GNUC__) || defined(__clang__)
     return (unsigned)__builtin_ctzll(x);
@@ -64,8 +82,8 @@ static inline size_t @conditional(const uint64_t *v,size_t n,uint8_t *dst){
         unsigned g=(unsigned)(total-base<16?total-base:16),k=0,rank=0;
         uint64_t mask=0;
         for(unsigned j=0;j<g;++j){
-            size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
-            if(v[(t/@ACTIVE)*@FIELDS+f]){
+            size_t t=base+j;
+            if(v[@index(t)]){
                 ++k;rank+=@binom[j][k];mask|=UINT64_C(1)<<j;
             }
         }
@@ -78,7 +96,7 @@ static inline size_t @conditional(const uint64_t *v,size_t n,uint8_t *dst){
         while(mask){
             unsigned j=@lowbit(mask);mask&=mask-1;
             size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
-            if(dst)@put(dst,pos,@swidth[f],v[(t/@ACTIVE)*@FIELDS+f]-1);
+            if(dst)@put(dst,pos,@swidth[f],v[@index(t)]-1);
             pos+=@swidth[f];
         }
         base+=g;
@@ -91,12 +109,9 @@ static inline int @read_conditional(const uint8_t *src,size_t len,size_t n,uint6
     for(size_t base=0;base<total;){
         unsigned g=(unsigned)(total-base<16?total-base:16),k=0;
         uint64_t x=0;
-        while(k<g){
-            if(@take(src,len,&pos,1,&x))return 2;
-            if(!x)break;
-            ++k;
-        }
+        if(@count(src,len,&pos,g,&k))return 2;
         if(@take(src,len,&pos,@bwidth[g][k],&x)||x>=@binom[g][k])return 2;
+@FAST_VALUES
         uint64_t mask=0;
         unsigned bound=g;
         for(unsigned j=k;j;--j){
@@ -104,12 +119,7 @@ static inline int @read_conditional(const uint8_t *src,size_t len,size_t n,uint6
             while(@binom[i][j]>x)--i;
             x-=@binom[i][j];mask|=UINT64_C(1)<<i;bound=i;
         }
-        while(mask){
-            unsigned j=@lowbit(mask);mask&=mask-1;
-            size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
-            if(@take(src,len,&pos,@swidth[f],&x)||x>=@maxval[f])return 2;
-            if(out)out[(t/@ACTIVE)*@FIELDS+f]=x+1;
-        }
+@READ_VALUES
         base+=g;
     }
     size_t bytes=(pos+7)/8;
@@ -323,11 +333,33 @@ def generate_adaptive(rad,cap,name):
     write+=["    }","}"]
     binom=[[math.comb(i,j) if j<=i else 0 for j in range(17)] for i in range(17)]
     matrix=lambda a:",".join("{"+",".join(map(str,row))+"}" for row in a)
+    # Specialize uniform nonzero power-of-two alphabets. A group of at
+    # most 16 ranks fits a u64 for widths 0..4, and has no invalid digits.
+    active=[r for r in rad if r>1]
+    uniform=len(set(active))==1 and (active[0]-1)&(active[0]-2)==0 and (active[0]-2).bit_length()<=4
+    if uniform:
+        w=(active[0]-2).bit_length()
+        fast=f"        uint64_t values=0;\n        if(@take(src,len,&pos,k*{w}u,&values))return 2;\n        if(!out){{base+=g;continue;}}"
+        read=f"""        while(mask){{
+            unsigned j=@lowbit(mask);mask&=mask-1;
+            out[@index(base+j)]=(values&UINT64_C({(1<<w)-1}))+1;
+            values>>={w}u;
+        }}"""
+    else:
+        fast=""
+        read="""        while(mask){
+            unsigned j=@lowbit(mask);mask&=mask-1;
+            size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
+            if(@take(src,len,&pos,@swidth[f],&x)||x>=@maxval[f])return 2;
+            if(out)out[@index(t)]=x+1;
+        }"""
     t=TEMPLATE
     replacements={"@NF":str(len(rad)),"@NA":str(sum(r>1 for r in rad)),"@NB":str(bits),
                   "@MAX":",".join(f"UINT64_C({r-1})" for r in rad),
                   "@WIDTH":",".join(str((r-2).bit_length() if r>1 else 0) for r in rad),
                   "@MAP":",".join(str(i) for i,r in enumerate(rad) if r>1),
+                  "@INDEX":"t" if len(active)==len(rad) else "(t/@ACTIVE)*@FIELDS+@fieldmap[t%@ACTIVE]",
+                  "@FAST_VALUES":fast,"@READ_VALUES":read,
                   "@BINOM":matrix(binom),"@BWIDTH":matrix([[(max(1,x)-1).bit_length() for x in row] for row in binom]),
                   "@DENSE_WRITE":"\n".join(write),"@RANK_CHECKS":"\n".join(checks)}
     for k,v in replacements.items():t=t.replace(k,v)
