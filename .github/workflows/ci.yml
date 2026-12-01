@@ -29,6 +29,8 @@ jobs:
           python3 tests/generate_schema_tests.py /tmp/schema
           cc -std=c99 -O2 -Wall -Wextra -Werror /tmp/schema/test_schema.c -o /tmp/schema-scalar
           /tmp/schema-scalar
+          cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/schema/test_schema.c -o /tmp/schema-sanitized
+          /tmp/schema-sanitized
           cc -std=c99 -O2 -mavx2 -Wall -Wextra -Werror /tmp/schema/test_schema.c -o /tmp/schema-avx2
           if grep -qw avx2 /proc/cpuinfo; then /tmp/schema-avx2; else echo 'AVX2 unavailable; compiled only'; fi
       - name: Sanitizers
@@ -58,3 +60,17 @@ jobs:
         with:
           name: niron-nice-wasm
           path: build-wasm/*.wasm
+
+  schema-benchmark:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if grep -qw avx2 /proc/cpuinfo; then
+            python3 benchmarks/schema_bench.py --avx2
+          else
+            python3 benchmarks/schema_bench.py
+          fi

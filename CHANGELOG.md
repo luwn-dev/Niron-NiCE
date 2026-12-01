@@ -7,3 +7,5 @@
 - Separate MR64 exact-width schema rank/unrank and bit I/O, conditional sparse8 category ranking; reciprocal multiply, independent arbitrary-precision tests, finite-language/type-class/LZ research oracles.
 
 - Static schema header generator with exact fixed-order bucket partition and independent scalar prefix quotients; MR32 AVX2/NEON SoA batch kernels.
+
+- Canonical dense schema serialization, MR64 AVX2/AArch64 NEON, proof-based correction-free reciprocals and matched rank-word microbenchmark.

@@ -5,8 +5,21 @@ import random
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"generator"))
-from schema import generate, partition
+from schema import generate, partition, quotient_magic
 
+# Exhaustively prove endpoint criterion against every x for small word widths.
+for w in range(2,8):
+    for d in range(2,2**w):
+        for maximum in range(d,2**w):
+            m,correct=quotient_magic(d,w,maximum)
+            b=2**w
+            ceil=(b+d-1)//d
+            assert correct == any((x*ceil)//b!=x//d for x in range(maximum+1))
+            for x in range(maximum+1):
+                q=(x*m)//b
+                if correct: q+=int(x-q*d>=d)
+                assert q==x//d
+print("Exhaustive bounded reciprocal criterion (2–7 bit words)")
 rng=random.Random(826)
 for _ in range(500):
     rad=[rng.randrange(1,2**rng.randrange(1,22)) for _ in range(rng.randrange(1,9))]
@@ -26,7 +39,7 @@ for _ in range(500):
 print("500 independently enumerated partition optima")
 out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
 schemas=[[21]*7,[21,6,101,2,1],[65536,65536],[2**32],[1,1,1],
-         [5376]*5,[2**32,2**32],[2**64],[2**64-1],[3,5,7,11,13,17,19,23,29,31]]
+         [5376]*5,[2**32,2**32],[2**64],[2**64-1],[3,5,7,11,13,17,19,23,29,31],[],[1]*64,[2**64,1,2**64],[21]*40,[2**63+1,1],[2,2**63]]
 lines=['#include <stdio.h>','#include <stdlib.h>','#include <stdint.h>',
        '#define CHECK(x) do { if(!(x)) { fprintf(stderr,"line %d\\n",__LINE__); exit(1); } } while(0)']
 body=[]
@@ -35,7 +48,45 @@ for z,rad in enumerate(schemas):
     name=f"schema{z}"
     (out/f"{name}.h").write_text(generate(rad,cap,name))
     lines.append(f'#include "{name}.h"')
-    for k,g in enumerate(partition(rad,cap)[0]):
+    groups,bits=partition(rad,cap)
+    # Byte-for-byte oracle using arbitrary precision and one integer accumulator.
+    n=17
+    values=[[rng.randrange(r) for r in rad] for _ in range(n)]
+    if rad:
+        values[0]=[0]*len(rad)
+        values[1]=[r-1 for r in rad]
+    acc=0
+    for row,v in enumerate(values):
+        pos=row*bits; start=0
+        for g in groups:
+            rank=sum(v[start+i]*math.prod(g[:i]) for i in range(len(g)))
+            acc|=rank<<pos
+            pos+=(math.prod(g)-1).bit_length()
+            start+=len(g)
+    wire=acc.to_bytes((n*bits+7)//8,"little")
+    data=[v for row in values for v in row]
+    body+=["{",f"const uint64_t v[{max(1,len(data))}]={{"+(",".join(f"UINT64_C({x})" for x in data) or "0")+"};",
+           f"const uint8_t expected[{max(1,len(wire))}]={{"+(",".join(map(str,wire)) or "0")+"};",
+           f"uint64_t decoded[{max(1,len(data))}]; uint8_t buf[{len(wire)+1}]; size_t w=999;",
+           f"CHECK({name}_size({n},&w)==0 && w=={len(wire)});",
+           f"buf[{len(wire)}]=0xa5;",
+           f"CHECK({name}_pack(v,{n},{len(data)},buf,{len(wire)},&w)==0 && w=={len(wire)});",
+           f"CHECK(buf[{len(wire)}]==0xa5);",
+           f"for(size_t i=0;i<w;++i) CHECK(buf[i]==expected[i]);",
+           f"CHECK({name}_unpack(buf,w,{n},decoded,{len(data)})==0);"]
+    if data:
+        body += [f"for(size_t i=0;i<{len(data)};++i) CHECK(decoded[i]==v[i]);",
+                 f"decoded[0]=42; CHECK({name}_unpack(buf,w,{n},decoded,{len(data)-1})==3 && decoded[0]==42);"]
+    if wire:
+        body += [f"CHECK({name}_pack(v,{n},{len(data)},buf,{len(wire)-1},&w)==3);",
+                 f"CHECK({name}_unpack(buf,{len(wire)-1},{n},decoded,{len(data)})==2);",
+                 f"CHECK({name}_unpack(buf,{len(wire)+1},{n},decoded,{len(data)})==2);",
+                 f"CHECK({name}_size(SIZE_MAX,&w)==3);" if bits>1 else "(void)w;"]
+        if n*bits%8:
+            body += [f"buf[{len(wire)-1}]|=0x80; decoded[0]=42;",
+                     f"CHECK({name}_unpack(buf,{len(wire)},{n},decoded,{len(data)})==2 && decoded[0]==42);"]
+    body += ["}"]
+    for k,g in enumerate(groups):
         p=math.prod(g); w=32 if p<=2**32 else 64; typ=f"uint{w}_t"; pre=f"{name}_b{k}"
         # Independent rank samples and per-field expected values.
         xs=[0,p-1]+[rng.randrange(p) for _ in range(31)]

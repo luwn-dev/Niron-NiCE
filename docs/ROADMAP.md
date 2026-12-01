@@ -15,4 +15,4 @@ Do not claim universal compression, first-ever mixed radix, or unmeasured speed.
 
 [Omega](OMEGA.md): conditional cardinality, finite-language and type-class ranking, phrase equivalence and exact finite graph optimization. Python research oracles are not production codecs. Preserve A0/A2 compatibility and prove benefits before changing default wire formats.
 
-Schema prototype: exact contiguous partition, static independent quotient lowering and MR32 AVX2/NEON batch kernels. Next: densely packed byte interface, MR64 vector variants, platform dispatch, code-size/latency/throughput measurements, comparison with equivalent bitpacking schema generators. See [SCHEMA](SCHEMA.md).
+Schema prototype: exact contiguous partition, static independent quotient lowering and MR32 AVX2/NEON batch kernels. Dense bitstream and MR64 vector variants implemented; exact bounded reciprocals and matched rank-word microbenchmark. Next: vectorized packed extraction, platform dispatch, full code-size/latency/throughput comparisons with equivalent bitpacking schema generators and real workloads. See [SCHEMA](SCHEMA.md).
