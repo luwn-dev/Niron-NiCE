@@ -61,3 +61,5 @@ Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; 
 [Conditional-support measurements](benchmarks/results/2026-12-01-conditional-support.md) include explicit encoder mode budgets, exhaustive 16-position support tests, encode timings, and isolated code/stack reports. The experimental mode 3 extension is backward-readable by the new decoder, not forward-compatible with old decoders.
 
 Generate a restricted adaptive header with `--modes 1`, `3`, `7` or `15` (any odd mask 1..15). Excluded modes are rejected. [Matched bit-window and restricted object measurements](benchmarks/results/2026-12-01-conditional-window.md) preserve exact wire bytes and quantify both speed and code-size tradeoffs.
+
+Adaptive `--consumer u8|u16|u32|u64|sum` specializes output without changing the wire. [Matched consumer benchmarks](benchmarks/results/2026-12-01-consumers.md).

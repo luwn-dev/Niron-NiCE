@@ -17,3 +17,5 @@
 - Experimental conditional support mode 3 with exact colex ranks, bounded 16-position groups, uniform-domain specialization, set-bit sparse decoding, explicit encoder mode masks and lower-bound planner pruning. Exhaustive support enumeration, matched external comparisons, NiCE encode timings and isolated resource reports.
 
 - Proven bounded conditional bit windows, direct singleton/full-support reconstruction and compile-time adaptive mode restrictions; matched previous/current decoding and isolated object comparisons.
+
+- Width-proven narrow adaptive decode and transactional fused modular sum, including uniform support erasure and repeated-row aggregation. Forced-mode sanitizer tests and matched consumer benchmarks.
