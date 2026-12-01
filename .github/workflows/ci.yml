@@ -26,6 +26,8 @@ jobs:
           python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
           cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-neon
           /tmp/wire-oracle-neon
+          cc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude tests/test_kernels.c -o /tmp/kernel-neon
+          /tmp/kernel-neon
   compatibility:
     runs-on: ubuntu-24.04
     steps:
@@ -55,6 +57,14 @@ jobs:
           if grep -qw avx2 /proc/cpuinfo; then
             cc -std=c99 -O1 -mavx2 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-avx2
             /tmp/wire-oracle-avx2
+          fi
+      - name: Kernel scalar and AVX2 sanitizer checks
+        run: |
+          cc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude tests/test_kernels.c -o /tmp/kernel-scalar
+          /tmp/kernel-scalar
+          if grep -qw avx2 /proc/cpuinfo; then
+            cc -std=c99 -O1 -mavx2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude tests/test_kernels.c -o /tmp/kernel-avx2
+            /tmp/kernel-avx2
           fi
       - name: Sanitizers
         run: |
@@ -134,6 +144,10 @@ jobs:
           python3 benchmarks/adaptive_resources.py | tee resources.txt
           python3 benchmarks/conditional_window_bench.py | tee window.txt
           python3 benchmarks/consumer_bench.py | tee consumers.txt
+          flags=""
+          if grep -qw avx2 /proc/cpuinfo; then flags=-mavx2; fi
+          cc -std=c99 -O3 -fno-tree-vectorize $flags -Iinclude benchmarks/support_bench.c -o /tmp/support-bench
+          /tmp/support-bench | tee support.txt
       - uses: actions/upload-artifact@v4
         with:
           name: external-${{ matrix.os }}
@@ -142,3 +156,4 @@ jobs:
             resources.txt
             window.txt
             consumers.txt
+            support.txt
