@@ -74,3 +74,4 @@ jobs:
           else
             python3 benchmarks/schema_bench.py
           fi
+      - run: python3 benchmarks/wire_bench.py
