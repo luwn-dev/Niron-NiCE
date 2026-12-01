@@ -354,27 +354,21 @@ def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u6
         if w and p!=2**w:
             checks.append(f"    for(size_t i=0;i<n;++i)if({name}_get(src,i*{bits}u+{off}u,{w}u)>UINT64_C({p-1}))return 2;")
         off+=w
-    write=[f"static inline void {name}_a_dense_write(const uint8_t *src,size_t n,uint64_t *out){{",
+    write=[f"static inline void {name}_a_dense_write(const uint8_t *src,size_t n,{output_type} *out){{",
            "    for(size_t row=0;row<n;++row){"]
     off=field=0
     for k,g in enumerate(groups):
         p=math.prod(g);w=(p-1).bit_length()
         typ="uint32_t" if p<=2**32 else "uint64_t"
         if w:
+            assignment="*out+=digits[j];" if consumer=="sum" else f"out[row*{len(rad)}u+{field}u+j]=({output_type})digits[j];"
             write += ["        {",f"            {typ} digits[{len(g)}];",
                       f"            {name}_b{k}_tree_unchecked(({typ}){name}_get(src,row*{bits}u+{off}u,{w}u),digits,1);",
-                      f"            for(unsigned j=0;j<{len(g)}u;++j)out[row*{len(rad)}u+{field}u+j]=digits[j];","        }"]
-        else:
+                      f"            for(unsigned j=0;j<{len(g)}u;++j)"+assignment,"        }"]
+        elif consumer!="sum":
             write += [f"        for(unsigned j=0;j<{len(g)}u;++j)out[row*{len(rad)}u+{field}u+j]=0;"]
         off+=w;field+=len(g)
     write+=["    }","}"]
-    if consumer!="u64":
-        write[0]=write[0].replace("uint64_t *out",output_type+" *out")
-    if consumer=="sum":
-        write=[line.replace(f"out[row*{len(rad)}u+", "out[row*"+str(len(rad))+"u+") for line in write]
-        write=[line[:line.index("out[")]+"*out+=digits[j];" if "out[" in line and "=digits[j];" in line else line for line in write if not ("out[" in line and "=0;" in line)]
-        # Preserve the loop prefix preceding the output assignment.
-    
     binom=[[math.comb(i,j) if j<=i else 0 for j in range(17)] for i in range(17)]
     matrix=lambda a:",".join("{"+",".join(map(str,row))+"}" for row in a)
     # Specialize uniform nonzero power-of-two alphabets. A group of at
