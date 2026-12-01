@@ -29,6 +29,7 @@ jobs:
       - run: python3 tests/test_genesis.py
       - run: python3 tests/test_exact.py
       - run: python3 tests/test_profile.py
+      - run: python3 tests/test_adaptive_schema.py
       - run: python3 research/omega_reference.py
       - name: Explicit scalar and AVX2 schema paths
         run: |
