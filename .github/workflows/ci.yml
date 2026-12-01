@@ -94,3 +94,22 @@ jobs:
           else
             python3 benchmarks/wire_bench.py
           fi
+
+  external-benchmark:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y liblz4-dev libzstd-dev
+      - run: |
+          if grep -qw avx2 /proc/cpuinfo; then
+            python3 benchmarks/competitor_bench.py --avx2 | tee external.txt
+          else
+            python3 benchmarks/competitor_bench.py | tee external.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: external-${{ matrix.os }}
+          path: external.txt
