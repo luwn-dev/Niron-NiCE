@@ -447,7 +447,7 @@ def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u6
             # Do not reconstruct the support, even for an arbitrary rank.
             value_sum=f"        if(out){{for(unsigned j=0;j<k;++j){{*out+=(values&UINT64_C({(1<<w)-1}))+1;values>>={w}u;}}}}\n        base+=g;continue;"
             if w==0:
-                value_sum="        if(out)*out+=k;\n        base+=g;continue;"
+                value_sum="        (void)values;\n        if(out)*out+=k;\n        base+=g;continue;"
             elif w==1:
                 value_sum="""        if(out){
 #if defined(__GNUC__) || defined(__clang__)
