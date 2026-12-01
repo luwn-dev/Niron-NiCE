@@ -48,13 +48,13 @@ def rle(rows,groups):
         while e<len(rows) and rows[e]==rows[p]:e+=1
         out.append(e-p-1);out.extend(dense([rows[p]],groups));p=e
     return bytes(out)
-def adaptive(rows,rad,cap):
+def adaptive(rows,rad,cap,allowed=15):
     groups,_=partition(rad,cap)
     raw=b"\0"+dense(rows,groups);blocks=bytearray(b"\1")
     for start in range(0,len(rows),128):
         b=rows[start:start+128]
         candidates=[dense(b,groups),rle(b,groups),sparse(b,rad),conditional(b,rad)]
-        m=min(range(4),key=lambda j:len(candidates[j]))
+        m=min((j for j in range(4) if allowed>>j&1),key=lambda j:len(candidates[j]))
         blocks.append(m);blocks.extend(candidates[m])
     return bytes(blocks) if rows and len(blocks)<len(raw) else raw
 schemas=[([21]*7,32),([5376]*5,64),([3]*40,64),([101,101,3,21,36,2],32),
@@ -94,6 +94,14 @@ with tempfile.TemporaryDirectory() as d:
                     "buf[0]=0xa5;",
                     f"CHECK({pre}adaptive_pack(v,{n},{count},buf,w-1,&w)==3&&buf[0]==0xa5);",
                     ]
+                for mask in (1,3,7):
+                    expected_mask=adaptive(rows,rad,cap,mask)
+                    init=",".join(map(str,expected_mask))
+                    calls += [f"static const uint8_t mask{mask}[]={{ {init} }};",
+                              f"CHECK({pre}adaptive_pack_mask(v,{n},{count},{mask},buf,bound,&w)==0&&w==sizeof(mask{mask})&&!memcmp(buf,mask{mask},w));",
+                              f"CHECK({pre}adaptive_unpack(buf,w,{n},out,{count})==0&&!memcmp(v,out,{count}u*8));"]
+                calls += ["w=999;buf[0]=42;",
+                          f"CHECK({pre}adaptive_pack_mask(v,{n},{count},8,buf,bound,&w)==2&&w==999&&buf[0]==42);"]
                 for ix,stream in enumerate(forced):
                     init=",".join(map(str,stream))
                     calls += [f"static const uint8_t forced{ix}[]={{ {init} }};",

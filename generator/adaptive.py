@@ -127,22 +127,24 @@ static inline int @read_conditional(const uint8_t *src,size_t len,size_t n,uint6
     *used=bytes;return 0;
 }
 
-static inline size_t @choice(const uint64_t *v,size_t n,unsigned *mode){
+static inline size_t @choice(const uint64_t *v,size_t n,unsigned allowed,unsigned *mode){
     size_t dense=0,one=0,runs=1;
     (void)@size(n,&dense);(void)@size(1,&one);
     for(size_t i=1;i<n;++i)runs+=!@same(v+(i-1)*@FIELDS,v+i*@FIELDS);
     size_t rle=runs*(1+one);
     size_t sparse=(n*@ACTIVE+7)/8+(@sparse_bits(v,n)+7)/8;
     *mode=0;
-    if(rle<dense){dense=rle;*mode=1;}
-    if(sparse<dense){dense=sparse;*mode=2;}
-    size_t conditional=@conditional(v,n,NULL);
-    if(conditional<dense){dense=conditional;*mode=3;}
+    if((allowed&2u)&&rle<dense){dense=rle;*mode=1;}
+    if((allowed&4u)&&sparse<dense){dense=sparse;*mode=2;}
+    if(allowed&8u){
+        size_t conditional=@conditional(v,n,NULL);
+        if(conditional<dense){dense=conditional;*mode=3;}
+    }
     return dense;
 }
-static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsigned *mode,size_t *bytes){
+static inline int @adaptive_plan_mask(const uint64_t *v,size_t n,size_t elements,unsigned allowed,unsigned *mode,size_t *bytes){
     size_t bound=0;
-    if(!mode||!bytes)return 2;
+    if(!mode||!bytes||!(allowed&1u)||allowed>15u)return 2;
     int rc=@adaptive_bound(n,&bound);
     if(rc)return rc;
     if(elements<n*@FIELDS)return 3;
@@ -153,12 +155,15 @@ static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsi
     unsigned selected=1;
     for(size_t i=0;i<n;){
         size_t k=n-i<@BLOCK?n-i:@BLOCK;unsigned m=0;
-        size_t b=1+@choice(v+i*@FIELDS,k,&m);
+        size_t b=1+@choice(v+i*@FIELDS,k,allowed,&m);
         if(b>=dense-total){selected=0;break;}
         total+=b;i+=k;
     }
     if(!n)selected=0;
     *mode=selected;*bytes=1+(selected?total:dense);return 0;
+}
+static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsigned *mode,size_t *bytes){
+    return @adaptive_plan_mask(v,n,elements,15u,mode,bytes);
 }
 static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_t *dst){
     size_t written=0;
@@ -197,10 +202,10 @@ static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_
     }
     return mask+(bits+7)/8;
 }
-static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint8_t *dst,size_t cap,size_t *written){
+static inline int @adaptive_pack_mask(const uint64_t *v,size_t n,size_t elements,unsigned allowed,uint8_t *dst,size_t cap,size_t *written){
     size_t bytes=0;unsigned mode=0;
     if(!written||(!dst&&cap))return 2;
-    int rc=@adaptive_plan(v,n,elements,&mode,&bytes);
+    int rc=@adaptive_plan_mask(v,n,elements,allowed,&mode,&bytes);
     if(rc)return rc;
     if(cap<bytes)return 3;
     dst[0]=(uint8_t)mode;
@@ -210,12 +215,15 @@ static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint
         size_t pos=1;
         for(size_t i=0;i<n;){
             size_t k=n-i<@BLOCK?n-i:@BLOCK;unsigned m=0;
-            (void)@choice(v+i*@FIELDS,k,&m);
+            (void)@choice(v+i*@FIELDS,k,allowed,&m);
             dst[pos++]=(uint8_t)m;
             pos+=@emit_block(v+i*@FIELDS,k,m,dst+pos);i+=k;
         }
     }
     *written=bytes;return 0;
+}
+static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint8_t *dst,size_t cap,size_t *written){
+    return @adaptive_pack_mask(v,n,elements,15u,dst,cap,written);
 }
 @DENSE_WRITE
 /* Independent dense validation without writing any output. */

@@ -87,10 +87,10 @@ static int decode(const pipeline *p,uint8_t *tmp,uint64_t *out,ZSTD_DCtx *ctx){
 }
 int main(void){
     const size_t count=ROWS*FIELDS,rawlen=count*8,bplen=(ROWS*BP_BITS+7)/8;
-    size_t mlen=0,written=0,abound=0,alen=0;CHECK(schema_size(ROWS,&mlen)==0);CHECK(schema_a_adaptive_bound(ROWS,&abound)==0);
+    size_t mlen=0,written=0,abound=0,alen=0,legacylen=0,fastlen=0;CHECK(schema_size(ROWS,&mlen)==0);CHECK(schema_a_adaptive_bound(ROWS,&abound)==0);
     uint64_t *raw=malloc(rawlen),*out=malloc(rawlen);
     uint8_t *b=malloc(bplen),*m=malloc(mlen),*tmp=malloc(rawlen);
-    uint8_t *a=malloc(abound);CHECK(raw&&out&&b&&m&&tmp&&a);
+    uint8_t *a=malloc(abound),*legacy=malloc(abound),*fast=malloc(abound);CHECK(raw&&out&&b&&m&&tmp&&a&&legacy&&fast);
     printf("LIBS LZ4 %s ZSTD %s\n",LZ4_versionString(),ZSTD_versionString());
     for(unsigned dist=0;dist<3;++dist){
         memset(b,0,bplen);
@@ -108,12 +108,17 @@ int main(void){
     lines+=[r'''        }
         CHECK(schema_pack(raw,ROWS,count,m,mlen,&written)==0 && written==mlen);
         CHECK(schema_a_adaptive_pack(raw,ROWS,count,a,abound,&alen)==0);CHECK(alen<=mlen+1);
-        pipeline ps[12]={{"bitpack",0,1,0,b,bplen,bplen},
+        CHECK(schema_a_adaptive_pack_mask(raw,ROWS,count,7,legacy,abound,&legacylen)==0);
+        CHECK(schema_a_adaptive_pack_mask(raw,ROWS,count,3,fast,abound,&fastlen)==0);
+        CHECK(alen<=legacylen&&legacylen<=fastlen&&fastlen<=mlen+1);
+        pipeline ps[14]={{"bitpack",0,1,0,b,bplen,bplen},
                          {"nice_direct",0,2,0,m,mlen,mlen},
                          {"nice_tree",0,2,1,m,mlen,mlen},
                          {"nice_simd",0,2,2,m,mlen,mlen},
                          {"raw",0,0,0,(const uint8_t*)raw,rawlen,rawlen},
-                         {"nice_adaptive",0,3,0,a,alen,alen}};
+                         {"nice_adaptive",0,3,0,a,alen,alen},
+                         {"nice_mask7",0,3,0,legacy,legacylen,legacylen},
+                         {"nice_mask3",0,3,0,fast,fastlen,fastlen}};
         const char *names[2][3]={{"lz4_raw","lz4_bitpack","lz4_nice"},{"zstd_raw","zstd_bitpack","zstd_nice"}};
         const uint8_t *plain[]={ (const uint8_t*)raw,b,m };
         size_t lengths[]={rawlen,bplen,mlen};
@@ -124,23 +129,41 @@ int main(void){
             size_t k;
             if(codec==1){int z=LZ4_compress_default((const char*)plain[layout],(char*)buf,(int)len,(int)bound);CHECK(z>0);k=(size_t)z;}
             else{k=ZSTD_compress(buf,bound,plain[layout],len,3);CHECK(!ZSTD_isError(k));}
-            ps[6+(codec-1)*3+layout]=(pipeline){names[codec-1][layout],codec,layout,1,buf,k,len};
+            ps[8+(codec-1)*3+layout]=(pipeline){names[codec-1][layout],codec,layout,1,buf,k,len};
         }
         ZSTD_DCtx *ctx=ZSTD_createDCtx();CHECK(ctx);
-        for(unsigned j=0;j<12;++j){CHECK(decode(&ps[j],tmp,out,ctx)==0);CHECK(!memcmp(raw,out,rawlen));}
-        double samples[12][5];
-        for(unsigned run=0;run<5;++run)for(unsigned k=0;k<12;++k){
-            unsigned j=(run+k)%12;uint64_t start=ns();
+        for(unsigned j=0;j<14;++j){CHECK(decode(&ps[j],tmp,out,ctx)==0);CHECK(!memcmp(raw,out,rawlen));}
+        double samples[14][5];
+        for(unsigned run=0;run<5;++run)for(unsigned k=0;k<14;++k){
+            unsigned j=(run+k)%14;uint64_t start=ns();
             for(unsigned r=0;r<4;++r){CHECK(decode(&ps[j],tmp,out,ctx)==0);sink+=out[(r*131u)%count];}
             samples[j][run]=(double)(ns()-start)/(ROWS*4.0);
         }
         printf("DIST %s rows=%u\n",dist==0?"uniform":dist==1?"sparse90":"runs32",ROWS);
-        for(unsigned j=0;j<12;++j){qsort(samples[j],5,sizeof(double),cmp);
+        for(unsigned j=0;j<14;++j){qsort(samples[j],5,sizeof(double),cmp);
             printf("PIPE %s %zu bytes %.3f ns/row %.3f GB/s decoded\n",ps[j].name,ps[j].size,samples[j][2],(double)(FIELDS*8)/samples[j][2]);}
+        /* Measure complete NiCE encoding, including plan and validation. */
+        const unsigned masks[]={1,3,7,15};
+        for(unsigned j=0;j<5;++j){
+            double t[5];
+            for(unsigned run=0;run<5;++run){
+                uint64_t start=ns();
+                for(unsigned r=0;r<4;++r){
+                    size_t w=0;
+                    if(j==0)CHECK(schema_pack(raw,ROWS,count,m,mlen,&w)==0 && w==mlen);
+                    else CHECK(schema_a_adaptive_pack_mask(raw,ROWS,count,masks[j-1],a,abound,&w)==0);
+                    sink+=w;
+                }
+                t[run]=(double)(ns()-start)/(ROWS*4.0);
+            }
+            qsort(t,5,sizeof(double),cmp);
+            if(j==0)printf("ENCODE dense %.3f ns/row\n",t[2]);
+            else printf("ENCODE mask%u %.3f ns/row\n",masks[j-1],t[2]);
+        }
         printf("SCRATCH external_staging_capacity=%zu zstd_context_after_decode=%zu\n",rawlen,ZSTD_sizeof_DCtx(ctx));
-        ZSTD_freeDCtx(ctx);for(unsigned j=6;j<12;++j)free((void*)ps[j].src);
+        ZSTD_freeDCtx(ctx);for(unsigned j=8;j<14;++j)free((void*)ps[j].src);
     }
-    free(raw);free(out);free(b);free(m);free(tmp);free(a);return 0;
+    free(raw);free(out);free(b);free(m);free(tmp);free(a);free(legacy);free(fast);return 0;
 }''']
     with tempfile.TemporaryDirectory() as tmp:
         tmp=Path(tmp);(tmp/"codec.h").write_text(generate_adaptive(rad,cap,"schema"))
