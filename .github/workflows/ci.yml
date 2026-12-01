@@ -19,6 +19,7 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure
       - if: matrix.os == 'ubuntu-24.04-arm'
         run: |
+          python3 tests/test_adaptive_schema.py
           python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
           cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-neon
           /tmp/wire-oracle-neon
