@@ -74,4 +74,9 @@ jobs:
           else
             python3 benchmarks/schema_bench.py
           fi
-      - run: python3 benchmarks/wire_bench.py
+      - run: |
+          if grep -qw avx2 /proc/cpuinfo; then
+            python3 benchmarks/wire_bench.py --avx2
+          else
+            python3 benchmarks/wire_bench.py
+          fi

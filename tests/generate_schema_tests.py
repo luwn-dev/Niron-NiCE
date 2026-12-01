@@ -94,6 +94,9 @@ for z,rad in enumerate(schemas):
            f"CHECK(buf[{len(wire)}]==0xa5);",
            f"for(size_t i=0;i<w;++i) CHECK(buf[i]==expected[i]);",
            f"CHECK({name}_unpack(buf,w,{n},decoded,{len(data)})==0);"]
+    for profile in ("tree","simd"):
+        if data: body += [f"for(size_t i=0;i<{len(data)};++i) CHECK(decoded[i]==v[i]);"]
+        body += [f"CHECK({name}_unpack_{profile}(buf,w,{n},decoded,{len(data)})==0);"]
     if data:
         body += [f"for(size_t i=0;i<{len(data)};++i) CHECK(decoded[i]==v[i]);",
                  f"decoded[0]=42; CHECK({name}_unpack(buf,w,{n},decoded,{len(data)-1})==3 && decoded[0]==42);"]
@@ -101,6 +104,8 @@ for z,rad in enumerate(schemas):
         body += [f"CHECK({name}_pack(v,{n},{len(data)},buf,{len(wire)-1},&w)==3);",
                  f"CHECK({name}_unpack(buf,{len(wire)-1},{n},decoded,{len(data)})==2);",
                  f"CHECK({name}_unpack(buf,{len(wire)+1},{n},decoded,{len(data)})==2);",
+                 f"CHECK({name}_unpack_tree(buf,{len(wire)-1},{n},decoded,{len(data)})==2);",
+                 f"CHECK({name}_unpack_simd(buf,{len(wire)-1},{n},decoded,{len(data)})==2);",
                  f"CHECK({name}_size(SIZE_MAX,&w)==3);" if bits>1 else "(void)w;"]
         if n*bits%8:
             body += [f"buf[{len(wire)-1}]|=0x80; decoded[0]=42;",
