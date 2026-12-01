@@ -64,7 +64,8 @@ flags=["-mavx2"] if "--avx2" in sys.argv else []
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)
     for rad,cap,kind in CASES:
-        for name,c,profile in (("wide","u64","scalar"),("scalar",kind,"scalar"),("tiled",kind,"tiled")):
+      for candidate in ("compact","pair","tiled","hybrid"):
+        for name,c,profile in (("wide","u64","scalar"),("scalar",kind,"scalar"),("tiled",kind,candidate)):
             (p/(name+".h")).write_text(generate_adaptive(rad,cap,name,consumer=c,support_profile=profile))
         (p/"main.c").write_text("#define F "+str(len(rad))+"\n#define OUT uint"+kind[1:]+"_t\n#define RAD "+",".join(map(str,rad))+"\n"+CODE)
         sp.run([os.environ.get("CC","cc"),"-std=c99","-O1","-Wall","-Wextra","-Werror",
@@ -75,4 +76,4 @@ for args in (([3,5],32,"u8"),([3]*16,32,"sum"),([17]*16,64,"u8")):
     try:generate_adaptive(rad,cap,"invalid",consumer=kind,support_profile="tiled")
     except ValueError:pass
     else:raise AssertionError("unsupported tiled profile")
-print("1600 tiled cases, scalar equivalence, exact buffers and forced modes")
+print("6400 alternate support profile cases, scalar equivalence, exact buffers and forced modes")
