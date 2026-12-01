@@ -19,3 +19,7 @@
 - Proven bounded conditional bit windows, direct singleton/full-support reconstruction and compile-time adaptive mode restrictions; matched previous/current decoding and isolated object comparisons.
 
 - Width-proven narrow adaptive decode and transactional fused modular sum, including uniform support erasure and repeated-row aggregation. Forced-mode sanitizer tests and matched consumer benchmarks.
+
+- Checked independent 16-position support unranking profiles, reversible modular causal delta, bounded symbol dictionary, and measured kernel selection.
+
+- Same-wire compact Pascal tables, pair shortcuts, optional tiled/hybrid SIMD reconstruction, and measured full-wire specialization. Expanded differential encode/decode checks and archived profile comparisons.

@@ -13,3 +13,5 @@ Tests exhaust all 65536 support masks in each profile, check invalid input, modu
 ## Measured kernel selection
 
 `benchmarks/support_profiles.py --json support.json` (add --avx2 on an AVX2-capable host) measures constant-profile checked wrappers on identical rank/count arrays. The isolated object size is compiled with the same -O3 optimization and ISA flags (freestanding, no builtin/stack protector); it is not the final linked size. `generator/select_support.py support.json selected.h --distribution sparse --objective speed --max-bytes 2048` emits a constant-profile wrapper or rejects an infeasible constraint. CPU/compiler, flags and distribution must be representative of deployment. This finite candidate search is an engineering optimization, not a proof of minimum instruction sequence or a general instruction superoptimizer. No automatic runtime dispatch.
+
+[Measured independent and full-wire support profiles](../benchmarks/results/2026-12-01-support-profiles.md).

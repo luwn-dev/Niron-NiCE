@@ -9,3 +9,5 @@ The generator supports `--support-profile tiled` for uniform nonzero power-of-tw
 ## Full-wire measured selection
 
 `benchmarks/tiled_support_bench.py --json tiled.json` (add --avx2 on an AVX2-capable host) captures five checked decoder profiles with identical output and wire bytes. Both -Os and -O3 isolated object sizes are recorded; the selector uses -O3 size with -O3 timing. `generator/select_adaptive_support.py tiled.json ternary40_u8 selected.h --distribution sparse90 --objective speed` generates a specialized header. Optional --max-bytes and --max-ns constrain the measured candidate family. There is no runtime ISA detection or universal distribution classifier. Reuse requires representative compiler/ISA/data. The size budget concerns isolated object sections, not full linked deployment size.
+
+[Matched measurements and provenance](../benchmarks/results/2026-12-01-support-profiles.md).

@@ -63,3 +63,5 @@ Use **Niron-NiCE**, package candidate **niron-nice**, C prefix **niron_nice_**; 
 Generate a restricted adaptive header with `--modes 1`, `3`, `7` or `15` (any odd mask 1..15). Excluded modes are rejected. [Matched bit-window and restricted object measurements](benchmarks/results/2026-12-01-conditional-window.md) preserve exact wire bytes and quantify both speed and code-size tradeoffs.
 
 Adaptive `--consumer u8|u16|u32|u64|sum` specializes output without changing the wire. [Matched consumer benchmarks](benchmarks/results/2026-12-01-consumers.md).
+
+[Independent support SIMD, reversible causal delta and bounded symbol dictionary](docs/CAUSAL_KERNELS.md) provide separately checked kernels. Adaptive `--support-profile scalar|compact|pair|tiled|hybrid` selects same-wire reconstruction; [full-wire measured selector](generator/select_adaptive_support.py) applies explicit latency and object-size constraints. [Support profile measurements](benchmarks/results/2026-12-01-support-profiles.md) include losing cases. Scalar remains the default.
