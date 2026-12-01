@@ -13,9 +13,12 @@ TEMPLATE=r'''
 #define @BLOCK 128u
 static const uint64_t @maxval[@FIELDS]={@MAX};
 static const unsigned @swidth[@FIELDS]={@WIDTH};
+static const unsigned @fieldmap[@ACTIVE]={@MAP};
+static const uint16_t @binom[17][17]={@BINOM};
+static const uint8_t @bwidth[17][17]={@BWIDTH};
 
 /* Known schema/count. 0=dense global; 1=128-row adaptive blocks.
- * Per-block modes: 0=dense, 1=run length + dense row, 2=sparse masks.
+ * Per-block modes: 0=dense, 1=run length + dense row, 2=sparse masks, 3=conditional support.
  * Inputs and outputs are live, disjoint, and immutable during validation.
  * Exact size is selected before writing. No allocations or guard bytes. */
 static inline int @adaptive_bound(size_t n,size_t *bytes){
@@ -37,36 +40,142 @@ static inline size_t @sparse_bits(const uint64_t *v,size_t n){
         if(v[i*@FIELDS+j])bits+=@swidth[j];
     return bits;
 }
-static inline size_t @choice(const uint64_t *v,size_t n,unsigned *mode){
-    size_t dense=0,one=0,runs=1;
-    (void)@size(n,&dense);(void)@size(1,&one);
-    for(size_t i=1;i<n;++i)runs+=!@same(v+(i-1)*@FIELDS,v+i*@FIELDS);
-    size_t rle=runs*(1+one);
-    size_t sparse=(n*@ACTIVE+7)/8+(@sparse_bits(v,n)+7)/8;
+
+/* Read at most a block-sized bitstream without overflowing len*8.
+ * Width zero is legal even at end of input. */
+static inline int @take(const uint8_t *src,size_t len,size_t *pos,unsigned w,uint64_t *x){
+    size_t i=*pos/8;
+    unsigned shift=(unsigned)(*pos%8);
+    if(i>len || (i==len && shift) || (w && (size_t)((shift+w+7)/8)>len-i))return 2;
+    *x=@get(src,*pos,w);*pos+=w;return 0;
+}
+/* Peek no further than the declared input; a final truncated-unary
+ * count may occupy fewer than g bits. */
+static inline int @count(const uint8_t *src,size_t len,size_t *pos,unsigned g,unsigned *k){
+    size_t i=*pos/8;
+    unsigned shift=(unsigned)(*pos%8);
+    if(i>=len)return 2;
+    size_t avail=len-i;
+    unsigned w=avail>=3?g:(unsigned)(8*avail-shift);
+    if(w>g)w=g;
+    uint64_t x=@get(src,*pos,w);
+    unsigned count=0;
+    while(count<w&&(x&1u)){++count;x>>=1;}
+    if(count==w&&w<g)return 2;
+    *pos+=count<g?count+1:g;*k=count;return 0;
+}
+static inline size_t @index(size_t t){
+    return @INDEX;
+}
+static inline unsigned @lowbit(uint64_t x){
+#if defined(__GNUC__) || defined(__clang__)
+    return (unsigned)__builtin_ctzll(x);
+#else
+    unsigned n=0;while(!(x&1u)){++n;x>>=1;}return n;
+#endif
+}
+/* At most 16 active positions per group. Count is truncated unary;
+ * support is colex rank among k-subsets; values remain fixed nonzero ranks. */
+static inline size_t @conditional(const uint64_t *v,size_t n,uint8_t *dst){
+    size_t pos=0,total=n*@ACTIVE;
+    for(size_t base=0;base<total;){
+        unsigned g=(unsigned)(total-base<16?total-base:16),k=0,rank=0;
+        uint64_t mask=0;
+        for(unsigned j=0;j<g;++j){
+            size_t t=base+j;
+            if(v[@index(t)]){
+                ++k;rank+=@binom[j][k];mask|=UINT64_C(1)<<j;
+            }
+        }
+        unsigned cw=k<g?k+1:g,w=@bwidth[g][k];
+        if(dst){
+            @put(dst,pos,cw,(UINT64_C(1)<<k)-1);
+            @put(dst,pos+cw,w,rank);
+        }
+        pos+=cw+w;
+        while(mask){
+            unsigned j=@lowbit(mask);mask&=mask-1;
+            size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
+            if(dst)@put(dst,pos,@swidth[f],v[@index(t)]-1);
+            pos+=@swidth[f];
+        }
+        base+=g;
+    }
+    return (pos+7)/8;
+}
+static inline int @read_conditional(const uint8_t *src,size_t len,size_t n,uint64_t *out,size_t *used){
+    size_t pos=0,total=n*@ACTIVE;
+    if(out)for(size_t i=0;i<n*@FIELDS;++i)out[i]=0;
+    for(size_t base=0;base<total;){
+        unsigned g=(unsigned)(total-base<16?total-base:16),k=0;
+        uint64_t x=0;
+        if(@count(src,len,&pos,g,&k))return 2;
+        if(@take(src,len,&pos,@bwidth[g][k],&x)||x>=@binom[g][k])return 2;
+@FAST_VALUES
+        uint64_t mask=0;
+        unsigned bound=g;
+        for(unsigned j=k;j;--j){
+            unsigned i=bound-1;
+            while(@binom[i][j]>x)--i;
+            x-=@binom[i][j];mask|=UINT64_C(1)<<i;bound=i;
+        }
+@READ_VALUES
+        base+=g;
+    }
+    size_t bytes=(pos+7)/8;
+    if(pos%8&&(src[bytes-1]>>(pos%8)))return 2;
+    *used=bytes;return 0;
+}
+
+static inline size_t @choice(const uint64_t *v,size_t n,unsigned allowed,unsigned *mode){
+    size_t dense=0;
+    (void)@size(n,&dense);
     *mode=0;
-    if(rle<dense){dense=rle;*mode=1;}
-    if(sparse<dense){dense=sparse;*mode=2;}
+    if(allowed&2u){
+        size_t one=0,runs=1;
+        (void)@size(1,&one);
+        for(size_t i=1;i<n;++i)runs+=!@same(v+(i-1)*@FIELDS,v+i*@FIELDS);
+        size_t rle=runs*(1+one);
+        if(rle<dense){dense=rle;*mode=1;}
+    }
+    if(allowed&4u){
+        size_t mask=(n*@ACTIVE+7)/8;
+        if(mask<dense){
+            size_t sparse=mask+(@sparse_bits(v,n)+7)/8;
+            if(sparse<dense){dense=sparse;*mode=2;}
+        }
+    }
+    /* Every conditional group consumes at least one count bit.
+       A tied lower bound cannot beat the earlier mode. */
+    if((allowed&8u)&&((n*@ACTIVE+15)/16+7)/8<dense){
+        size_t conditional=@conditional(v,n,NULL);
+        if(conditional<dense){dense=conditional;*mode=3;}
+    }
     return dense;
 }
-static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsigned *mode,size_t *bytes){
+static inline int @adaptive_plan_mask(const uint64_t *v,size_t n,size_t elements,unsigned allowed,unsigned *mode,size_t *bytes){
     size_t bound=0;
-    if(!mode||!bytes)return 2;
+    if(!mode||!bytes||!(allowed&1u)||allowed>15u)return 2;
     int rc=@adaptive_bound(n,&bound);
     if(rc)return rc;
     if(elements<n*@FIELDS)return 3;
     if(n&&!v)return 2;
     for(size_t i=0;i<n;++i)for(unsigned j=0;j<@FIELDS;++j)
         if(v[i*@FIELDS+j]>@maxval[j])return 2;
+    if(allowed==1u){*mode=0;*bytes=bound;return 0;}
     size_t dense=bound-1,total=0;
     unsigned selected=1;
     for(size_t i=0;i<n;){
         size_t k=n-i<@BLOCK?n-i:@BLOCK;unsigned m=0;
-        size_t b=1+@choice(v+i*@FIELDS,k,&m);
+        size_t b=1+@choice(v+i*@FIELDS,k,allowed,&m);
         if(b>=dense-total){selected=0;break;}
         total+=b;i+=k;
     }
     if(!n)selected=0;
     *mode=selected;*bytes=1+(selected?total:dense);return 0;
+}
+static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsigned *mode,size_t *bytes){
+    return @adaptive_plan_mask(v,n,elements,15u,mode,bytes);
 }
 static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_t *dst){
     size_t written=0;
@@ -87,6 +196,11 @@ static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_
         }
         return pos;
     }
+    if(mode==3){
+        size_t bytes=@conditional(v,n,NULL);
+        for(size_t i=0;i<bytes;++i)dst[i]=0;
+        return @conditional(v,n,dst);
+    }
     size_t mask=(n*@ACTIVE+7)/8,bits=@sparse_bits(v,n),pos=0,flag=0;
     for(size_t i=0;i<mask+(bits+7)/8;++i)dst[i]=0;
     for(size_t i=0;i<n;++i)for(unsigned j=0;j<@FIELDS;++j){
@@ -100,10 +214,10 @@ static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_
     }
     return mask+(bits+7)/8;
 }
-static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint8_t *dst,size_t cap,size_t *written){
+static inline int @adaptive_pack_mask(const uint64_t *v,size_t n,size_t elements,unsigned allowed,uint8_t *dst,size_t cap,size_t *written){
     size_t bytes=0;unsigned mode=0;
     if(!written||(!dst&&cap))return 2;
-    int rc=@adaptive_plan(v,n,elements,&mode,&bytes);
+    int rc=@adaptive_plan_mask(v,n,elements,allowed,&mode,&bytes);
     if(rc)return rc;
     if(cap<bytes)return 3;
     dst[0]=(uint8_t)mode;
@@ -113,13 +227,17 @@ static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint
         size_t pos=1;
         for(size_t i=0;i<n;){
             size_t k=n-i<@BLOCK?n-i:@BLOCK;unsigned m=0;
-            (void)@choice(v+i*@FIELDS,k,&m);
+            (void)@choice(v+i*@FIELDS,k,allowed,&m);
             dst[pos++]=(uint8_t)m;
             pos+=@emit_block(v+i*@FIELDS,k,m,dst+pos);i+=k;
         }
     }
     *written=bytes;return 0;
 }
+static inline int @adaptive_pack(const uint64_t *v,size_t n,size_t elements,uint8_t *dst,size_t cap,size_t *written){
+    return @adaptive_pack_mask(v,n,elements,15u,dst,cap,written);
+}
+@DENSE_WRITE
 /* Independent dense validation without writing any output. */
 static inline int @dense_valid(const uint8_t *src,size_t len,size_t n){
     size_t size=0;
@@ -132,8 +250,9 @@ static inline int @dense_valid(const uint8_t *src,size_t len,size_t n){
 static inline int @read_block(const uint8_t *src,size_t len,size_t n,unsigned mode,uint64_t *out,size_t *used){
     if(mode==0){
         size_t b=0;(void)@size(n,&b);
-        if(@dense_valid(src,len,n))return 2;
-        if(out)(void)@unpack_tree(src,b,n,out,n*@FIELDS);
+        if(len<b)return 2;
+        if(out)@dense_write(src,n,out);
+        else if(@dense_valid(src,len,n))return 2;
         *used=b;return 0;
     }
     if(mode==1){
@@ -142,48 +261,43 @@ static inline int @read_block(const uint8_t *src,size_t len,size_t n,unsigned mo
         while(i<n){
             if(pos>=len)return 2;
             size_t k=(size_t)src[pos++]+1;
-            if(k>n-i||one>len-pos||@dense_valid(src+pos,one,1))return 2;
+            if(k>n-i||one>len-pos||(!out&&@dense_valid(src+pos,one,1)))return 2;
             if(out){
-                (void)@unpack_tree(src+pos,one,1,row,@FIELDS);
+                @dense_write(src+pos,1,row);
                 for(size_t t=0;t<k;++t)for(unsigned j=0;j<@FIELDS;++j)out[(i+t)*@FIELDS+j]=row[j];
             }
             pos+=one;i+=k;
         }
         *used=pos;return 0;
     }
+    if(mode==3)return @read_conditional(src,len,n,out,used);
     if(mode!=2)return 2;
-    size_t maskbits=n*@ACTIVE,mask=(maskbits+7)/8,bits=0,flag=0;
+    size_t maskbits=n*@ACTIVE,mask=(maskbits+7)/8;
     if(mask>len)return 2;
     if(maskbits%8&&(src[mask-1]>>(maskbits%8)))return 2;
-    for(size_t i=0;i<n;++i)for(unsigned j=0;j<@FIELDS;++j){
-        if(!@maxval[j])continue;
-        if((src[flag/8]>>(flag%8))&1u)bits+=@swidth[j];
-        ++flag;
-    }
-    size_t size=(bits+7)/8;
-    if(size>len-mask)return 2;
-    if(bits%8&&(src[mask+size-1]>>(bits%8)))return 2;
-    size_t pos=0;flag=0;
-    for(size_t i=0;i<n;++i)for(unsigned j=0;j<@FIELDS;++j){
-        uint64_t x=0;
-        if(@maxval[j]){
-            if((src[flag/8]>>(flag%8))&1u){
-                uint64_t rank=@get(src+mask,pos,@swidth[j]);pos+=@swidth[j];
-                if(rank>=@maxval[j])return 2;
-                x=rank+1;
-            }
-            ++flag;
+    if(out)for(size_t i=0;i<n*@FIELDS;++i)out[i]=0;
+    size_t pos=0;
+    for(size_t i=0;i<n;++i){
+        uint64_t flags=@get(src,i*@ACTIVE,@ACTIVE);
+        while(flags){
+            unsigned j=@lowbit(flags),f=@fieldmap[j];
+            flags&=flags-1;
+            uint64_t rank=0;
+            if(@take(src+mask,len-mask,&pos,@swidth[f],&rank)||rank>=@maxval[f])return 2;
+            if(out)out[i*@FIELDS+f]=rank+1;
         }
-        if(out)out[i*@FIELDS+j]=x;
     }
+    size_t size=(pos+7)/8;
+    if(pos%8&&(src[mask+size-1]>>(pos%8)))return 2;
     *used=mask+size;return 0;
 }
 static inline int @read_adaptive(const uint8_t *src,size_t len,size_t n,uint64_t *out){
     if(!src||!len)return 2;
     if(src[0]==0){
         size_t size=0;(void)@size(n,&size);
-        if(len-1!=size||@dense_valid(src+1,len-1,n))return 2;
-        if(out)(void)@unpack_tree(src+1,size,n,out,n*@FIELDS);
+        if(len-1!=size)return 2;
+        if(out)@dense_write(src+1,n,out);
+        else if(@dense_valid(src+1,len-1,n))return 2;
         return 0;
     }
     if(src[0]!=1||!n)return 2;
@@ -204,6 +318,7 @@ static inline int @adaptive_unpack(const uint8_t *src,size_t len,size_t n,uint64
     if(rc)return rc;
     if(elements<n*@FIELDS)return 3;
     if(n&&!out)return 2;
+    if(src&&len&&src[0]==0)return @unpack_tree(src+1,len-1,n,out,elements);
     rc=@read_adaptive(src,len,n,NULL);
     if(rc)return rc;
     return @read_adaptive(src,len,n,out);
@@ -222,11 +337,51 @@ def generate_adaptive(rad,cap,name):
         if w and p!=2**w:
             checks.append(f"    for(size_t i=0;i<n;++i)if({name}_get(src,i*{bits}u+{off}u,{w}u)>UINT64_C({p-1}))return 2;")
         off+=w
+    write=[f"static inline void {name}_a_dense_write(const uint8_t *src,size_t n,uint64_t *out){{",
+           "    for(size_t row=0;row<n;++row){"]
+    off=field=0
+    for k,g in enumerate(groups):
+        p=math.prod(g);w=(p-1).bit_length()
+        typ="uint32_t" if p<=2**32 else "uint64_t"
+        if w:
+            write += ["        {",f"            {typ} digits[{len(g)}];",
+                      f"            {name}_b{k}_tree_unchecked(({typ}){name}_get(src,row*{bits}u+{off}u,{w}u),digits,1);",
+                      f"            for(unsigned j=0;j<{len(g)}u;++j)out[row*{len(rad)}u+{field}u+j]=digits[j];","        }"]
+        else:
+            write += [f"        for(unsigned j=0;j<{len(g)}u;++j)out[row*{len(rad)}u+{field}u+j]=0;"]
+        off+=w;field+=len(g)
+    write+=["    }","}"]
+    binom=[[math.comb(i,j) if j<=i else 0 for j in range(17)] for i in range(17)]
+    matrix=lambda a:",".join("{"+",".join(map(str,row))+"}" for row in a)
+    # Specialize uniform nonzero power-of-two alphabets. A group of at
+    # most 16 ranks fits a u64 for widths 0..4, and has no invalid digits.
+    active=[r for r in rad if r>1]
+    uniform=len(set(active))==1 and (active[0]-1)&(active[0]-2)==0 and (active[0]-2).bit_length()<=4
+    if uniform:
+        w=(active[0]-2).bit_length()
+        fast=f"        uint64_t values=0;\n        if(@take(src,len,&pos,k*{w}u,&values))return 2;\n        if(!out){{base+=g;continue;}}"
+        read=f"""        while(mask){{
+            unsigned j=@lowbit(mask);mask&=mask-1;
+            out[@index(base+j)]=(values&UINT64_C({(1<<w)-1}))+1;
+            values>>={w}u;
+        }}"""
+    else:
+        fast=""
+        read="""        while(mask){
+            unsigned j=@lowbit(mask);mask&=mask-1;
+            size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
+            if(@take(src,len,&pos,@swidth[f],&x)||x>=@maxval[f])return 2;
+            if(out)out[@index(t)]=x+1;
+        }"""
     t=TEMPLATE
     replacements={"@NF":str(len(rad)),"@NA":str(sum(r>1 for r in rad)),"@NB":str(bits),
                   "@MAX":",".join(f"UINT64_C({r-1})" for r in rad),
                   "@WIDTH":",".join(str((r-2).bit_length() if r>1 else 0) for r in rad),
-                  "@RANK_CHECKS":"\n".join(checks)}
+                  "@MAP":",".join(str(i) for i,r in enumerate(rad) if r>1),
+                  "@INDEX":"t" if len(active)==len(rad) else "(t/@ACTIVE)*@FIELDS+@fieldmap[t%@ACTIVE]",
+                  "@FAST_VALUES":fast,"@READ_VALUES":read,
+                  "@BINOM":matrix(binom),"@BWIDTH":matrix([[(max(1,x)-1).bit_length() for x in row] for row in binom]),
+                  "@DENSE_WRITE":"\n".join(write),"@RANK_CHECKS":"\n".join(checks)}
     for k,v in replacements.items():t=t.replace(k,v)
     t=t.replace("@",name+"_a_")
     # Base generator has schema_size/pack/get/put/unpack_tree names.
