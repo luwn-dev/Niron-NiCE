@@ -17,6 +17,11 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+      - if: matrix.os == 'ubuntu-24.04-arm'
+        run: |
+          python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
+          cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-neon
+          /tmp/wire-oracle-neon
   compatibility:
     runs-on: ubuntu-24.04
     steps:
@@ -33,6 +38,15 @@ jobs:
           /tmp/schema-sanitized
           cc -std=c99 -O2 -mavx2 -Wall -Wextra -Werror /tmp/schema/test_schema.c -o /tmp/schema-avx2
           if grep -qw avx2 /proc/cpuinfo; then /tmp/schema-avx2; else echo 'AVX2 unavailable; compiled only'; fi
+      - name: Randomized wire oracle and exact-sized buffers
+        run: |
+          python3 tests/generate_random_wire_tests.py /tmp/wire-oracle
+          cc -std=c99 -O1 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-scalar
+          /tmp/wire-oracle-scalar
+          if grep -qw avx2 /proc/cpuinfo; then
+            cc -std=c99 -O1 -mavx2 -fsanitize=address,undefined -fno-omit-frame-pointer /tmp/wire-oracle/test_random_wire.c -o /tmp/wire-oracle-avx2
+            /tmp/wire-oracle-avx2
+          fi
       - name: Sanitizers
         run: |
           cc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude src/niron_nice.c tests/test_codec.c -o /tmp/nice-test
