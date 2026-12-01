@@ -5,6 +5,7 @@ Both formats use external known schemas/counts, validate canonical padding
 and every field/rank, then output the same row-major u64 array.
 No compression format headers, no allocator inside timed decode.
 """
+import argparse
 import math
 import os
 from pathlib import Path
@@ -18,7 +19,7 @@ from schema import generate, partition
 CASES={"base21x7":[21]*7,"records5":[5376]*5,"ternary40":[3]*40,
        "game":[101,101,3,21,36,2],"telemetry":[4096,1001,360,61,2,21]}
 
-def run(name,rad,n,reps,cc):
+def run(name,rad,n,reps,cc,flags):
     fields=len(rad)
     widths=[(r-1).bit_length() for r in rad]
     bw=sum(widths)
@@ -43,6 +44,8 @@ static volatile uint64_t sink;
 """
     lines=[base,f"#define FIELDS {fields}u",f"#define BP_BITS {bw}u",
            "static NOINLINE int mr(const uint8_t *s,size_t len,size_t n,uint64_t *out,size_t cap){return schema_unpack(s,len,n,out,cap);}",
+           "static NOINLINE int tree(const uint8_t *s,size_t len,size_t n,uint64_t *out,size_t cap){return schema_unpack_tree(s,len,n,out,cap);}",
+           "static NOINLINE int simd(const uint8_t *s,size_t len,size_t n,uint64_t *out,size_t cap){return schema_unpack_simd(s,len,n,out,cap);}",
            "static NOINLINE int bp(const uint8_t *s,size_t len,size_t n,uint64_t *out,size_t cap){",
            "    if(n>SIZE_MAX/BP_BITS || n>SIZE_MAX/sizeof(uint64_t)/FIELDS || cap<n*FIELDS)return 3;",
            "    size_t bits=n*BP_BITS,bytes=bits/8+(bits%8!=0);",
@@ -77,14 +80,14 @@ static volatile uint64_t sink;
         off+=w
     lines += ["    }",
               "    CHECK(schema_pack(raw,n,n*FIELDS,m,mbytes,&written)==0 && written==mbytes);",
-              "    decoder funcs[]={bp,mr};const uint8_t *src[]={b,m};size_t lens[]={bbytes,mbytes};const char *names[]={\"bitpack\",\"nice\"};",
-              "    for(unsigned j=0;j<2;++j){CHECK(funcs[j](src[j],lens[j],n,out,n*FIELDS)==0);CHECK(!memcmp(raw,out,n*FIELDS*sizeof(uint64_t)));",
+              "    decoder funcs[]={bp,mr,tree,simd};const uint8_t *src[]={b,m,m,m};size_t lens[]={bbytes,mbytes,mbytes,mbytes};const char *names[]={\"bitpack\",\"nice\",\"tree\",\"simd\"};",
+              "    for(unsigned j=0;j<4;++j){CHECK(funcs[j](src[j],lens[j],n,out,n*FIELDS)==0);CHECK(!memcmp(raw,out,n*FIELDS*sizeof(uint64_t)));",
               "        out[0]=42;CHECK(funcs[j](src[j],lens[j]-1,n,out,n*FIELDS)==2 && out[0]==42);}",
-              "    double samples[2][9];",
-              "    for(unsigned run=0;run<9;++run)for(unsigned k=0;k<2;++k){unsigned j=(run+k)%2;uint64_t start=ns();",
+              "    double samples[4][9];",
+              "    for(unsigned run=0;run<9;++run)for(unsigned k=0;k<4;++k){unsigned j=(run+k)%4;uint64_t start=ns();",
               "        for(size_t r=0;r<reps;++r){CHECK(funcs[j](src[j],lens[j],n,out,n*FIELDS)==0);sink+=out[(r*131u)%(n*FIELDS)];}",
               "        samples[j][run]=(double)(ns()-start)/(double)(n*reps);}",
-              "    for(unsigned j=0;j<2;++j){qsort(samples[j],9,sizeof(double),cmp);",
+              "    for(unsigned j=0;j<4;++j){qsort(samples[j],9,sizeof(double),cmp);",
               '        printf("%s %zu bytes %.3f ns/record %.3f GB/s decoded output\\n",names[j],lens[j],samples[j][4],(double)(sizeof(uint64_t)*FIELDS)/samples[j][4]);}',
               "    free(raw);free(out);free(m);free(b);return 0;}"]
     with tempfile.TemporaryDirectory() as tmp:
@@ -92,23 +95,27 @@ static volatile uint64_t sink;
         (tmp/"codec.h").write_text(generate(rad,cap,"schema"))
         (tmp/"wire.c").write_text("\n".join(lines)+"\n")
         exe=tmp/"wire"
-        sp.run([cc,"-std=c99","-O3","-fno-tree-vectorize",str(tmp/"wire.c"),"-o",str(exe)],check=True)
+        sp.run([cc,"-std=c99","-O3","-fno-tree-vectorize",*flags,str(tmp/"wire.c"),"-o",str(exe)],check=True)
         print(f"WIRE {name} rows={n} fields={fields} bitpack_bits={bw} nice_bits={mw}",flush=True)
         print(sp.check_output([exe],text=True),end="",flush=True)
         # Isolate all live decoder code/data, including outlined helpers.
         # Each object has one exported wrapper; no benchmark or other codec.
-        for mode,fn in (("bitpack","bp"),("nice","mr")):
-            prefix="\n".join(lines[:next(i for i,s in enumerate(lines) if s.startswith("typedef int (*decoder)"))])
+        for mode,fn in (("bitpack","bp"),("nice","mr"),("tree","tree"),("simd","simd")):
+            prefix="\n".join(["#include \"codec.h\"","#define NOINLINE __attribute__((noinline))",f"#define FIELDS {fields}u",f"#define BP_BITS {bw}u"]+lines[3:next(i for i,s in enumerate(lines) if s.startswith("typedef int (*decoder)"))])
             # Static unused comparator is discarded; compile without runtime calls.
             source=tmp/(mode+".c")
             source.write_text(prefix+f"\nint decode(const uint8_t *s,size_t len,size_t n,uint64_t *out,size_t cap){{return {fn}(s,len,n,out,cap);}}\n")
             obj=tmp/(mode+".o")
-            sp.run([cc,"-std=c99","-Os","-ffreestanding","-fno-builtin","-fno-stack-protector","-fno-tree-vectorize","-c",str(source),"-o",str(obj)],check=True)
+            sp.run([cc,"-std=c99","-Os","-ffreestanding","-fno-builtin","-fno-stack-protector","-fno-tree-vectorize",*flags,"-c",str(source),"-o",str(obj)],check=True)
             sizes=sp.check_output(["size",str(obj)],text=True).splitlines()[-1].split()
             print("OBJECT",mode,"text/data/bss",*sizes[:3],flush=True)
 
 if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--avx2",action="store_true")
+    args=parser.parse_args()
+    flags=["-mavx2"] if args.avx2 else []
     cc=os.environ.get("CC","cc")
-    print("HOST",platform.machine(),sp.check_output([cc,"--version"],text=True).splitlines()[0],flush=True)
+    print("HOST",platform.machine(),sp.check_output([cc,"--version"],text=True).splitlines()[0],flags,flush=True)
     for name,rad in CASES.items():
-        run(name,rad,65536,8,cc)
+        run(name,rad,65536,8,cc,flags)

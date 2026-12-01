@@ -275,12 +275,14 @@ def dense_api(name, groups, bits):
             "        x>>=k; pos+=k; w-=k;",
             "    }", "}",
             f"static inline uint64_t {name}_get(const uint8_t *src,size_t pos,unsigned w) {{",
-            "    uint64_t x=0; unsigned shift=0;",
-            "    while(w) { unsigned sh=(unsigned)(pos%8),k=8-sh;",
-            "        if(k>w) k=w;",
-            "        x|=(uint64_t)(((unsigned)src[pos/8]>>sh)&((1u<<k)-1u))<<shift;",
-            "        shift+=k; pos+=k; w-=k;",
-            "    }", "    return x;", "}"]
+            "    if(!w) return 0;",
+            "    size_t i=pos/8;",
+            "    unsigned sh=(unsigned)(pos%8),count=(sh+w+7)/8;",
+            "    uint64_t x=0;",
+            "    for(unsigned j=0;j<count && j<8;++j) x|=(uint64_t)src[i+j]<<(8*j);",
+            "    x>>=sh;",
+            "    if(count==9) x|=(uint64_t)src[i+8]<<(64-sh);",
+            "    return w==64 ? x : x&((UINT64_C(1)<<w)-1);", "}"]
     lines += [f"static inline int {name}_pack(const uint64_t *v,size_t n,size_t elements,uint8_t *dst,size_t capacity,size_t *written) {{",
               "    size_t bytes=0;",
               "    if(!written) return 2;",
@@ -335,6 +337,12 @@ def dense_api(name, groups, bits):
             if w and p!=2**w:
                 lines += [f"    for(size_t row=0;row<n;++row) if({name}_get(src,row*{bits}u+{offset}u,{w}u)>UINT64_C({p-1})) return 2;"]
             offset+=w
+
+    # Share the validation prefix so every profile rejects the same wire.
+    # SIMD tiles preserve the public row-major uint64_t layout; no full
+    # intermediate rank array. Width-specific temporary arrays are bounded.
+    validate_start=next(i for i,line in enumerate(lines) if line.startswith(f"static inline int {name}_unpack("))
+    validate_end=len(lines)
     if nfields:
         lines += ["    for(size_t row=0;row<n;++row) {"]
         offset=field=0
@@ -349,7 +357,47 @@ def dense_api(name, groups, bits):
                 lines += [f"        for(unsigned j=0;j<{len(g)}u;++j) out[row*{nfields}u+{field}u+j]=0;"]
             offset+=w;field+=len(g)
         lines += ["    }"]
+    lines += ["    return 0;", "}"]
+    # Separate scalar tree profile and SIMD fusion. Retain the old API.
+    scalar=lines[validate_start:]
+    lines += [line.replace(f"{name}_unpack(",f"{name}_unpack_tree(").replace("_unchecked(","_tree_unchecked(") for line in scalar]
+    lines += [line.replace(f"{name}_unpack(",f"{name}_unpack_simd(") for line in lines[validate_start:validate_end]]
+    if nfields:
+        lines += ["    size_t row=0;",
+                  "#if defined(__AVX2__) || (defined(__aarch64__) && (defined(__ARM_NEON) || defined(__ARM_NEON__)))",
+                  "#if defined(__AVX2__)", "#define NIRON_NICE_TILE 8u",
+                  "#else", "#define NIRON_NICE_TILE 4u", "#endif",
+                  "    for(;n-row>=NIRON_NICE_TILE;row+=NIRON_NICE_TILE) {"]
+        offset=field=0
+        for k,g in enumerate(groups):
+            p=math.prod(g); w=(p-1).bit_length()
+            typ="uint32_t" if p<=2**32 else "uint64_t"
+            if w:
+                lines += ["        {",
+                          f"            {typ} ranks[NIRON_NICE_TILE],digits[NIRON_NICE_TILE*{len(g)}u];",
+                          f"            for(unsigned j=0;j<NIRON_NICE_TILE;++j) ranks[j]=({typ}){name}_get(src,(row+j)*{bits}u+{offset}u,{w}u);",
+                          f"            {name}_b{k}_tree_vec(ranks,digits,NIRON_NICE_TILE);",
+                          f"            for(unsigned j=0;j<NIRON_NICE_TILE;++j) for(unsigned f=0;f<{len(g)}u;++f) out[(row+j)*{nfields}u+{field}u+f]=digits[f*NIRON_NICE_TILE+j];",
+                          "        }"]
+            else:
+                lines += [f"        for(unsigned j=0;j<NIRON_NICE_TILE;++j) for(unsigned f=0;f<{len(g)}u;++f) out[(row+j)*{nfields}u+{field}u+f]=0;"]
+            offset+=w;field+=len(g)
+        lines += ["    }", "#undef NIRON_NICE_TILE", "#endif",
+                  "    for(;row<n;++row) {"]
+        offset=field=0
+        for k,g in enumerate(groups):
+            p=math.prod(g); w=(p-1).bit_length()
+            typ="uint32_t" if p<=2**32 else "uint64_t"
+            if w:
+                lines += ["        {",f"            {typ} digits[{len(g)}];",
+                          f"            {name}_b{k}_tree_unchecked(({typ}){name}_get(src,row*{bits}u+{offset}u,{w}u),digits,1);",
+                          f"            for(unsigned j=0;j<{len(g)}u;++j) out[row*{nfields}u+{field}u+j]=digits[j];","        }"]
+            else:
+                lines += [f"        for(unsigned j=0;j<{len(g)}u;++j) out[row*{nfields}u+{field}u+j]=0;"]
+            offset+=w;field+=len(g)
+        lines += ["    }"]
     return lines+["    return 0;", "}"]
+
 
 
 def vector64(name, pre, prefixes, g, p):
