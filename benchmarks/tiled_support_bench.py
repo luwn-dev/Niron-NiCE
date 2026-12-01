@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """End-to-end matched checked scalar/tiled consumer, not isolated unrank."""
 import argparse
+import json
+import re
 import os
 from pathlib import Path
 import platform
@@ -10,7 +12,7 @@ import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"generator"))
 from adaptive import generate_adaptive
 ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser();p.add_argument("--avx2",action="store_true");a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument("--avx2",action="store_true");p.add_argument("--json",type=Path);a=p.parse_args()
 flags=["-mavx2"] if a.avx2 else []
 cc=os.environ.get("CC","cc")
 CODE=r'''
@@ -53,7 +55,10 @@ int main(void){
     }
     free(v);free(out);free(b);return 0;
 }'''
-print("HOST",platform.machine(),sp.check_output([cc,"--version"],text=True).splitlines()[0],flags,flush=True)
+compiler=sp.check_output([cc,"--version"],text=True).splitlines()[0]
+print("HOST",platform.machine(),compiler,flags,flush=True)
+measurements={}
+profiles=("scalar","tiled","compact","pair","hybrid")
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)
     for name,r,nf,cap in (("binary64",2,64,64),("ternary40",3,40,64),("quinary11",5,11,32)):
@@ -65,9 +70,24 @@ with tempfile.TemporaryDirectory() as d:
             (p/"main.c").write_text(f"#define F {nf}\n#define RAD {r}\n#define OUT {typ}\n"+CODE)
             print("TILE_SCHEMA",name,kind,flush=True)
             sp.run([cc,"-std=c99","-O3","-fno-tree-vectorize",*flags,"-I",str(ROOT/"include"),str(p/"main.c"),"-o",str(p/"bench")],check=True)
-            print(sp.check_output([p/"bench"],text=True),end="",flush=True)
-            for label in ("scalar","tiled","compact","pair","hybrid"):
+            output=sp.check_output([p/"bench"],text=True)
+            print(output,end="",flush=True)
+            case={"schema":rad,"word":cap,"consumer":kind,"rows":16384,"profiles":{label:{"ns":{}} for label in profiles}}
+            pattern=r"^TILED (\w+) (\d+) bytes scalar ([\d.]+) tiled ([\d.]+) compact ([\d.]+) pair ([\d.]+) hybrid ([\d.]+) ns/row"
+            for m in re.findall(pattern,output,re.M):
+                for label,ns in zip(profiles,m[2:]):case["profiles"][label]["ns"][m[0]]=float(ns)
+            for label in profiles:
                 (p/"unit.c").write_text(f'#include "{label}.h"\nint entry(const uint8_t*s,size_t l,size_t n,{typ}*d,size_t c){{return {label}_a_adaptive_unpack(s,l,n,d,c);}}\n')
                 sp.run([cc,"-std=c99","-Os","-ffreestanding","-fno-builtin","-fno-stack-protector",*flags,"-I",str(ROOT/"include"),"-c",str(p/"unit.c"),"-o",str(p/"unit.o")],check=True)
                 sizes=sp.check_output(["size",str(p/"unit.o")],text=True).splitlines()[-1].split()
                 print("TILE_SIZE",label,*sizes[:3],flush=True)
+                case["profiles"][label]["object_os_bytes"]=sum(map(int,sizes[:3]))
+                sp.run([cc,"-std=c99","-O3","-ffreestanding","-fno-builtin","-fno-stack-protector","-fno-tree-vectorize",*flags,"-I",str(ROOT/"include"),"-c",str(p/"unit.c"),"-o",str(p/"unit.o")],check=True)
+                size=sp.check_output(["size",str(p/"unit.o")],text=True).splitlines()[-1].split()
+                case["profiles"][label]["object_o3_bytes"]=sum(map(int,size[:3]))
+                print("TILE_O3_SIZE",label,*size[:3],flush=True)
+                if len(case["profiles"][label]["ns"])!=4:raise ValueError("incomplete timing data")
+            measurements[name+"_"+kind]=case
+if a.json:
+    isa="avx2" if a.avx2 else "neon" if platform.machine() in ("aarch64","arm64") else "scalar"
+    a.json.write_text(json.dumps({"version":1,"isa":isa,"machine":platform.machine(),"compiler":compiler,"flags":["-O3","-fno-tree-vectorize"]+flags,"cases":measurements},indent=2)+"\n")
