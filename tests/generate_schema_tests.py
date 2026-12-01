@@ -122,11 +122,14 @@ for z,rad in enumerate(schemas):
                f"for(size_t i=0;i<{33*len(g)};++i) CHECK(decoded[i]==want[i]);",
                f"CHECK({pre}_decode_batch_tree(x,33,decoded,{33*len(g)})==0);",
                f"for(size_t i=0;i<{33*len(g)};++i) CHECK(decoded[i]==want[i]);",
+               f"CHECK({pre}_decode_batch_tree_simd(x,33,decoded,{33*len(g)})==0);",
+               f"for(size_t i=0;i<{33*len(g)};++i) CHECK(decoded[i]==want[i]);",
                f"for(size_t i=0;i<33;++i) {{ CHECK({pre}_decode(x[i],digits)==0);",
                f"for(size_t j=0;j<{len(g)};++j) CHECK(digits[j]==want[j*33+i]);",
                f"CHECK({pre}_rank(digits,&rank)==0 && rank==x[i]); }}",
                f"CHECK({pre}_decode_batch(x,33,decoded,{33*len(g)-1})==3);",
-               f"CHECK({pre}_decode_batch_tree(x,33,decoded,{33*len(g)-1})==3);"]
+               f"CHECK({pre}_decode_batch_tree(x,33,decoded,{33*len(g)-1})==3);",
+               f"CHECK({pre}_decode_batch_tree_simd(x,33,decoded,{33*len(g)-1})==3);"]
         if p<2**w:
             body += [f"const {typ} bad[2]={{0,{c(p)}}}; decoded[0]=42;",
                      f"CHECK({pre}_decode_batch(bad,2,decoded,{33*len(g)})==2 && decoded[0]==42);"]

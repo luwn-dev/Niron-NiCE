@@ -135,6 +135,123 @@ def emit_tree(pre,g,typ):
     return lines
 
 
+
+def emit_vector_tree(pre,g,typ):
+    """Two wide vectors become one narrow vector at each proven width boundary."""
+    p=math.prod(g)
+    root=32 if p<=2**32 else 64
+    _,tree=factor_tree(g)
+    lines=[]
+    for avx in (True,False):
+        lines += ["#if defined(__AVX2__)" if avx else
+                  "#elif defined(__aarch64__) && (defined(__ARM_NEON) || defined(__ARM_NEON__))"]
+        vt=lambda w: "__m256i" if avx else f"uint{w}x{128//w}_t"
+        c=lambda w,x:f"UINT{w}_C({x})"
+        lanes=8 if avx else 4
+        def splat(w,x):
+            return (f"_mm256_set1_epi{w}"+("x" if w==64 else "")+f"(({ 'long long' if w==64 else 'int'}){c(w,x)})") if avx else f"vdupq_n_u{w}({c(w,x)})"
+        def sub(w,a,b):
+            return f"_mm256_sub_epi{w}({a},{b})" if avx else f"vsubq_u{w}({a},{b})"
+        def mul(w,a,b):
+            if w==64: return f"{pre}_lo({a},{splat(w,b)})"
+            return f"_mm256_mullo_epi32({a},{splat(w,b)})" if avx else f"vmulq_n_u32({a},{c(w,b)})"
+        # For a 64-bit bucket the direct vector code already defines high/low
+        # 64-bit multiplication. Supply its missing 32-bit equivalents here.
+        if root==64:
+            if avx:
+                lines += [f"static inline __m256i {pre}_tree_hi32(__m256i x,uint32_t m) {{",
+                          "    __m256i a=_mm256_set1_epi32((int)m);",
+                          "    __m256i e=_mm256_mul_epu32(x,a),o=_mm256_mul_epu32(_mm256_srli_epi64(x,32),a);",
+                          "    return _mm256_or_si256(_mm256_srli_epi64(e,32),_mm256_and_si256(o,_mm256_set1_epi64x(-4294967296LL)));","}",
+                          f"static inline __m256i {pre}_tree_div32(__m256i x,uint32_t d,uint32_t m) {{",
+                          f"    __m256i q={pre}_tree_hi32(x,m),r=_mm256_sub_epi32(x,_mm256_mullo_epi32(q,_mm256_set1_epi32((int)d)));",
+                          "    __m256i sign=_mm256_set1_epi32(INT32_MIN);",
+                          "    __m256i ge=_mm256_cmpgt_epi32(_mm256_xor_si256(r,sign),_mm256_xor_si256(_mm256_set1_epi32((int)(d-1)),sign));",
+                          "    return _mm256_sub_epi32(q,ge);","}",
+                          f"static inline __m256i {pre}_narrow(__m256i a,__m256i b) {{",
+                          "    const __m256i idx=_mm256_setr_epi32(0,2,4,6,0,2,4,6);",
+                          "    return _mm256_inserti128_si256(_mm256_castsi128_si256(_mm256_castsi256_si128(_mm256_permutevar8x32_epi32(a,idx))),_mm256_castsi256_si128(_mm256_permutevar8x32_epi32(b,idx)),1);","}"]
+            else:
+                lines += [f"static inline uint32x4_t {pre}_tree_hi32(uint32x4_t x,uint32_t m) {{",
+                          "    return vcombine_u32(vshrn_n_u64(vmull_n_u32(vget_low_u32(x),m),32),vshrn_n_u64(vmull_n_u32(vget_high_u32(x),m),32));","}",
+                          f"static inline uint32x4_t {pre}_tree_div32(uint32x4_t x,uint32_t d,uint32_t m) {{",
+                          f"    uint32x4_t q={pre}_tree_hi32(x,m),r=vsubq_u32(x,vmulq_n_u32(q,d));",
+                          "    return vsubq_u32(q,vcgeq_u32(r,vdupq_n_u32(d)));","}"]
+        def quotient(w,x,d,bound):
+            if not d&(d-1):
+                return f"_mm256_srli_epi{w}({x},{d.bit_length()-1})" if avx else f"vshrq_n_u{w}({x},{d.bit_length()-1})"
+            m,correct=quotient_magic(d,w,bound)
+            if w==64:
+                return f"{pre}_div64({x},{c(w,d)},{c(w,m)})" if correct else f"{pre}_hi({x},{splat(w,m)})"
+            hi=f"{pre}_tree_hi32" if root==64 else f"{pre}_hi32"
+            div=f"{pre}_tree_div32" if root==64 else f"{pre}_vdiv"
+            return f"{div}({x},{c(w,d)},{c(w,m)})" if correct else f"{hi}({x},{c(w,m)})"
+        lines += [f"static inline void {pre}_tree_vec(const {typ} *x,{typ} *out,size_t stride) {{"]
+        def load(w,ptr):
+            return f"_mm256_loadu_si256((const __m256i *)(const void *)({ptr}))" if avx else f"vld1q_u{w}({ptr})"
+        def store(w,ptr,expr):
+            return f"    _mm256_storeu_si256((__m256i *)(void *)({ptr}),{expr});" if avx else f"    vst1q_u{w}({ptr},{expr});"
+        rootvars=["v0"] if root==32 else ["v0","v1"]
+        for z,v in enumerate(rootvars):
+            lines.append(f"    {vt(root)} {v}={load(root,'x' if z==0 else f'x+{lanes//2}')};")
+        if p==1:
+            lines.append("    (void)v0;")
+        def output(i,w,vs):
+            ptr=f"out+{i}u*stride"
+            if root==32:
+                lines.append(store(32,ptr,vs[0]))
+            elif w==64:
+                for z,v in enumerate(vs):
+                    lines.append(store(64,ptr+f"+{z*lanes//2}",v))
+            else:
+                v=vs[0]
+                low=f"_mm256_cvtepu32_epi64(_mm256_castsi256_si128({v}))" if avx else f"vmovl_u32(vget_low_u32({v}))"
+                high=f"_mm256_cvtepu32_epi64(_mm256_extracti128_si256({v},1))" if avx else f"vmovl_u32(vget_high_u32({v}))"
+                lines.extend([store(64,ptr,low),store(64,ptr+f"+{lanes//2}",high)])
+        def walk(i,j,t,w,vs):
+            prod=math.prod(g[i:j])
+            if prod==1:
+                for k in range(i,j):
+                    output(k,32,[splat(32,0)])
+                return
+            if w==64 and prod<=2**32:
+                v=f"n_{i}_{j}"
+                expr=f"{pre}_narrow({vs[0]},{vs[1]})" if avx else f"vcombine_u32(vmovn_u64({vs[0]}),vmovn_u64({vs[1]}))"
+                lines.append(f"    {vt(32)} {v}={expr};")
+                w,vs=32,[v]
+            if j==i+1:
+                output(i,w,vs)
+                return
+            k,l,r=t
+            a=math.prod(g[i:k]); b=prod//a
+            if a==1:
+                walk(i,k,l,w,vs);walk(k,j,r,w,vs);return
+            if b==1:
+                walk(i,k,l,w,vs);walk(k,j,r,w,vs);return
+            lows=[]; highs=[]
+            for z,v in enumerate(vs):
+                q=f"tq_{i}_{j}_{z}"; lo=f"tl_{i}_{j}_{z}"
+                lines.extend([f"    {vt(w)} {q}={quotient(w,v,a,prod-1)};",
+                              f"    {vt(w)} {lo}={sub(w,v,mul(w,q,a))};"])
+                lows.append(lo);highs.append(q)
+            walk(i,k,l,w,lows);walk(k,j,r,w,highs)
+        walk(0,len(g),tree,root,rootvars)
+        lines.append("}")
+    lines += ["#endif",
+              f"static inline int {pre}_decode_batch_tree_simd(const {typ} *x,size_t n,{typ} *out,size_t capacity) {{",
+              f"    if(n>SIZE_MAX/sizeof({typ})/{len(g)}u || capacity<n*{len(g)}u) return 3;",
+              "    if(n && (!x || !out)) return 2;"]
+    if p<2**root:
+        lines.append(f"    for(size_t i=0;i<n;++i) if(x[i]>UINT{root}_C({p-1})) return 2;")
+    lines += ["    size_t i=0;","#if defined(__AVX2__)",
+              f"    for(;n-i>=8;i+=8) {pre}_tree_vec(x+i,out+i,n);",
+              "#elif defined(__aarch64__) && (defined(__ARM_NEON) || defined(__ARM_NEON__))",
+              f"    for(;n-i>=4;i+=4) {pre}_tree_vec(x+i,out+i,n);","#endif",
+              f"    for(;i<n;++i) {pre}_tree_unchecked(x[i],out+i,n);",
+              "    return 0;","}"]
+    return lines
+
+
 def dense_api(name, groups, bits):
     """Fixed schema, record-major packed LSB-first ranks; no frame header."""
     nfields = sum(map(len, groups))
@@ -408,6 +525,7 @@ def generate(radices, cap, name):
             lines += ["}", "#endif"]
         else:
             lines += vector64(name, pre, prefixes, g, p)
+        lines += emit_vector_tree(pre,g,typ)
         lines += [f"static inline int {pre}_decode_batch(const {typ} *x,size_t n,{typ} *out,size_t capacity) {{",
                   f"    if (n>SIZE_MAX/sizeof({typ})/{len(g)}u || capacity<n*{len(g)}u) return 3;",
                   "    if (n && (!x || !out)) return 2;"]
