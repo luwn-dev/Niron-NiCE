@@ -24,4 +24,4 @@ B5 использует обратный множитель с точной ко
 
 ## Компилятор схем
 
-`python3 generator/schema.py examples/radices.json codec.h --word 32 --name game` генерирует автономный C99-заголовок: точное разбиение на последовательные группы, независимые частные, scalar MR32/MR64 и AVX2/NEON для MR32. [Контракт](docs/SCHEMA.md). Пока API работает с ранговыми словами, не с плотным сериализованным потоком.
+`python3 generator/schema.py examples/radices.json codec.h --word 32 --name game` генерирует автономный C99-заголовок: точное разбиение на последовательные группы, независимые частные, scalar MR32/MR64 и AVX2/NEON для MR32. [Контракт](docs/SCHEMA.md). Добавлены плотная побитовая сериализация и MR64 AVX2/NEON; [математика и бенчмарки](docs/DENSE_SCHEMA.md).
