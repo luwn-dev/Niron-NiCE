@@ -40,3 +40,14 @@ pinned commit IDs, runs the same comparison on Linux x86-64 and AArch64,
 and uploads `nzr-native-<runner>` logs with CPU, compiler, dependency and
 revision provenance. Hosted-runner timing is exploratory, not a release
 performance guarantee; use dedicated hardware for promotion decisions.
+
+## Cost-aware token selection
+
+The baseline parser uses legacy prefix-cost estimates, not the actual NZR1
+entropy model. The alternative uses a bounded match graph and a shortest path
+for fixed additive symbol costs, then re-estimates costs for up to three
+passes. Only a strictly smaller complete split-8 frame replaces the baseline.
+The runner now prints both parses and all four decode profiles; it does not
+measure encoder time yet. No compression improvement is claimed until the
+pinned-corpus run completes. The Python encoder is an allocating offline
+research oracle. The native decoder has the same bounds and wire contract.

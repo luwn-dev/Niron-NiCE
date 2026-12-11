@@ -41,3 +41,11 @@ profiles, unchanged default, cross-profile oracle and CRC-valid malformed
 input tests, and matched real-corpus runner. See
 [experiment contract](../benchmarks/results/nzr-profile-experiment.md).
 Performance selection is pending measurements; no stable format change.
+
+NZR1 cost-aware parse experiment: backward shortest-path optimization of
+literal and bounded-match edges using integer per-symbol model costs.
+Re-estimate up to three times and select by actual complete frame length,
+including frequency tables and CRC. Preserve the greedy baseline and split-8
+wire contract; native decoder unchanged. Compare the same four decode profiles
+on both parsers. This is an offline Python research encoder, not an
+allocation-free production encoder or proof of globally minimal wire size.

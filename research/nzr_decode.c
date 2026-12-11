@@ -73,8 +73,8 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
                 const uint8_t *data, size_t size, size_t count) {
     nzr_slot *slots = workspace->slots[index];
 #if NZR_COMPACT_TABLES
-    uint32_t *entries = workspace->entries[index];
-    stream->entries = entries;
+    uint32_t *entry_table = workspace->entries[index];
+    stream->entries = entry_table;
 #endif
     if (!size) return 1;
     stream->end = data + size;
@@ -99,7 +99,7 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
         previous = row[0];
         const uint32_t entry = ((uint32_t)row[0] << 24) | ((f - 1u) << 12) | start;
 #if NZR_COMPACT_TABLES
-        entries[i] = entry;
+        entry_table[i] = entry;
         memset(slots + start, (int)i, f);
         start += f;
 #else

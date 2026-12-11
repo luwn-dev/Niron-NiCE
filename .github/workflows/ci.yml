@@ -20,6 +20,7 @@ jobs:
       - if: matrix.os == 'ubuntu-24.04-arm'
         run: |
           python3 tests/test_nzr_profiles.py
+          python3 tests/test_nzr_parser.py
           python3 tests/test_adaptive_schema.py
           python3 tests/test_support16.py
           python3 tests/test_restricted_adaptive.py
@@ -53,6 +54,7 @@ jobs:
           python3 tests/test_tiled_support.py
           if grep -qw avx2 /proc/cpuinfo; then python3 tests/test_tiled_support.py --avx2; fi
       - run: python3 tests/test_nzr_profiles.py
+      - run: python3 tests/test_nzr_parser.py
       - run: python3 research/omega_reference.py
       - name: Explicit scalar and AVX2 schema paths
         run: |

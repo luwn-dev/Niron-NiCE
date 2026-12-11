@@ -167,8 +167,131 @@ def h0(data):
     return -sum(v * math.log2(v / len(data)) for v in counts.values()) / 8
 
 
-def compare(raw, output_path=None):
+
+def pack_frame(raw, tokens, split=8, by_rank=False):
+    """Complete experimental frame; all model and framing bytes count."""
+    streams = factor(tokens, split, by_rank)
+    packed = [encode_stream(s) for s in streams]
+    header = struct.pack("<4sBBIB", b"NZR1", split, by_rank,
+                         len(raw) // 2, len(streams))
+    block = header + b"".join(struct.pack("<II", len(s), len(p))
+                              for s, p in zip(streams, packed))
+    block += b"".join(packed)
+    block += struct.pack("<I", zlib.crc32(block))
+    decoded = []
+    pos = len(header) + 8 * len(streams)
+    for stream, payload in zip(streams, packed):
+        decoded.append(decode_stream(block[pos:pos + len(payload)], len(stream)))
+        pos += len(payload)
+    assert pos + 4 == len(block) and rebuild(decoded, split, by_rank) == raw
+    return block
+
+
+def symbol_costs(streams):
+    """Integer costs in 1/256 bit units; model absent symbols with smoothing."""
+    result = []
+    for stream in streams:
+        if encode_stream(stream)[0] == 0:
+            result.append([8 * 256] * 256)
+            continue
+        counts = collections.Counter(stream)
+        total = len(stream) + 128
+        result.append([round(256 * math.log2(total / (counts[s] + 0.5)))
+                       for s in range(256)])
+    return result
+
+
+def cost_parse(raw, costs, max_candidates=128):
+    """Shortest path over the bounded candidate graph for a fixed cost model.
+
+    Each position has a literal edge and every available match length 2..256,
+    using up to max_candidates most recent two-record matches within 4096.
+    Candidate distances are sorted by modeled price; the cheapest distance
+    covering each length suffices because the suffix cost depends only on
+    the end position. The graph is acyclic even for overlapping LZ matches.
+    Research encoder only; allocates offline, not in the native decoder.
+    """
+    if len(raw) % 2 or any(rank > 20 for rank in raw[1::2]):
+        raise ValueError("expected complete value/rank pairs with ranks 0–20")
+    records = list(zip(raw[::2], raw[1::2]))
+    n = len(records)
+    positions = collections.defaultdict(list)
+    for i in range(n - 1):
+        positions[tuple(records[i:i + 2])].append(i)
+    shape, high, low, ranks, values = costs
+    distance_cost = [high[d >> 8] + low[d & 255] for d in range(4096)]
+    best = [0] * (n + 1)
+    choice = [None] * n
+    for i in range(n - 1, -1, -1):
+        value, rank = records[i]
+        price = shape[0] + ranks[rank] + values[value] + best[i + 1]
+        token = ("literal", value, rank)
+        limit = min(256, n - i)
+        if limit >= 2:
+            matches = positions[tuple(records[i:i + 2])]
+            first = bisect_left(matches, i - 4096)
+            end = bisect_left(matches, i, first)
+            candidates = sorted(matches[max(first, end - max_candidates):end],
+                                key=lambda p: (distance_cost[i - p - 1], i - p))
+            covered = 1
+            for previous in candidates:
+                length = 2
+                while length < limit and records[previous + length] == records[i + length]:
+                    length += 1
+                if length <= covered:
+                    continue
+                distance = i - previous
+                cost = distance_cost[distance - 1]
+                for k in range(covered + 1, length + 1):
+                    trial = shape[k - 1] + cost + best[i + k]
+                    if trial < price:
+                        price, token = trial, ("match", distance, k)
+                covered = length
+                if covered == limit:
+                    break
+        best[i], choice[i] = price, token
+    out = []
+    i = 0
+    while i < n:
+        token = choice[i]
+        out.append(token)
+        i += token[2] if token[0] == "match" else 1
+    return out, best[0]
+
+
+def choose_parse(raw, passes=3):
+    """Re-estimate costs, retain the smallest actual complete frame.
+
+    This is not a proof of globally optimal compressed size: costs are fixed
+    within a pass, normalization and table overhead depend on the parse.
+    """
     tokens = list(tokens_from_pairs(raw))
+    best_tokens = tokens
+    best_frame = pack_frame(raw, tokens)
+    sizes = [len(best_frame)]
+    seen = {tuple(tokens)}
+    for _ in range(passes):
+        candidate, _ = cost_parse(raw, symbol_costs(factor(tokens, 8, False)))
+        block = pack_frame(raw, candidate)
+        sizes.append(len(block))
+        if len(block) < len(best_frame):
+            best_tokens, best_frame = candidate, block
+        key = tuple(candidate)
+        if key in seen:
+            break
+        seen.add(key)
+        tokens = candidate
+    return best_tokens, best_frame, sizes
+
+
+def compare(raw, output_path=None, parser_mode="greedy"):
+    tokens = list(tokens_from_pairs(raw))
+    if parser_mode == "cost":
+        tokens, block, sizes = choose_parse(raw)
+        print("cost parser complete frame bytes:", sizes, "selected", len(block))
+        if output_path:
+            output_path.write_bytes(block)
+        return
     for split in range(4, 9):
         for by_rank in (False, True):
             streams = factor(tokens, split, by_rank)
@@ -204,5 +327,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output", type=Path, help="write the fixed split-8 NZR1 frame"
     )
+    parser.add_argument("--parser", choices=("greedy", "cost"), default="greedy",
+                        help="experimental split-8 cost parser, or baseline")
     args = parser.parse_args()
-    compare(args.raw.read_bytes(), args.output)
+    compare(args.raw.read_bytes(), args.output, args.parser)

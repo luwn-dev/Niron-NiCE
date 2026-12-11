@@ -51,10 +51,15 @@ for compact in 0 1; do
 done
 for corpus in genesis sdo; do
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --output "$work/$corpus.nzr"
-    for compact in 0 1; do
-        for slice4 in 0 1; do
-            printf '%s: compact=%s crc_slice4=%s\n' "$corpus" "$compact" "$slice4"
-            "$work/benchmark-$compact-$slice4" "$work/$corpus.bin" "$work/$corpus.nzr"
+    python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser cost --output "$work/$corpus-cost.nzr"
+    for parser in greedy cost; do
+        coded="$work/$corpus.nzr"
+        if [ "$parser" = cost ]; then coded="$work/$corpus-cost.nzr"; fi
+        for compact in 0 1; do
+            for slice4 in 0 1; do
+                printf '%s: parser=%s compact=%s crc_slice4=%s\n' "$corpus" "$parser" "$compact" "$slice4"
+                "$work/benchmark-$compact-$slice4" "$work/$corpus.bin" "$coded"
+            done
         done
     done
 done
