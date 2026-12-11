@@ -49,3 +49,10 @@ including frequency tables and CRC. Preserve the greedy baseline and split-8
 wire contract; native decoder unchanged. Compare the same four decode profiles
 on both parsers. This is an offline Python research encoder, not an
 allocation-free production encoder or proof of globally minimal wire size.
+
+Compact model experiment: optional NZR1 stream mode 2 encodes support as a
+256-bit bitmap and positive frequencies as canonical 1–2 byte varints,
+omitting the last frequency. Existing stream modes 0/1 remain accepted;
+old decoders cannot read mode 2. Compare full wire sizes and six decoder
+build profiles, including two bounded-renormalization variants. No public
+format promotion; baseline encoder unchanged.

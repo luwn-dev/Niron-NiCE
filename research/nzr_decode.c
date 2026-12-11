@@ -86,18 +86,51 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
         stream->state = RANS_LOW;
         return 0;
     }
-    if (data[0] != 1 || size < 7 || !count) return 1;
-    const unsigned entries = le(data + 1, 2);
-    if (!entries || entries > 256 || entries * 3u > size - 7) return 1;
+    if (!count) return 1;
+    unsigned start = 0, entries = 0;
+    const uint8_t *row;
+    if (data[0] == 1) {
+        if (size < 7) return 1;
+        entries = le(data + 1, 2);
+        if (!entries || entries > 256 || entries * 3u > size - 7) return 1;
+        row = data + 3;
+    } else if (data[0] == 2) {
+        /* Bitmap support + canonical base-128 weights, last weight implied.
+         * Reserve four state bytes before reading any weight. */
+        if (size < 37) return 1;
+        for (unsigned s = 0; s < 256; ++s)
+            entries += (data[1 + (s >> 3)] >> (s & 7)) & 1u;
+        if (!entries) return 1;
+        row = data + 33;
+    } else return 1;
 
-    unsigned start = 0;
     int previous = -1;
-    const uint8_t *row = data + 3;
-    for (unsigned i = 0; i < entries; ++i, row += 3) {
-        const unsigned f = le(row + 1, 2);
-        if (row[0] <= previous || !f || f > NZR_SLOTS - start) return 1;
-        previous = row[0];
-        const uint32_t entry = ((uint32_t)row[0] << 24) | ((f - 1u) << 12) | start;
+    unsigned symbol = 0;
+    for (unsigned i = 0; i < entries; ++i) {
+        unsigned f;
+        if (data[0] == 1) {
+            symbol = row[0];
+            f = le(row + 1, 2);
+            row += 3;
+        } else {
+            while (symbol < 256 &&
+                   !(data[1 + (symbol >> 3)] & (1u << (symbol & 7)))) ++symbol;
+            if (symbol == 256) return 1;
+            if (i + 1 == entries) f = NZR_SLOTS - start;
+            else {
+                if ((size_t)(stream->end - row) <= 4) return 1;
+                f = *row++;
+                if (f & 128u) {
+                    if ((size_t)(stream->end - row) <= 4) return 1;
+                    unsigned upper = *row++;
+                    if (!upper || upper > 31) return 1;
+                    f = (f & 127u) | (upper << 7);
+                }
+            }
+        }
+        if ((int)symbol <= previous || !f || f > NZR_SLOTS - start) return 1;
+        previous = (int)symbol;
+        const uint32_t entry = ((uint32_t)symbol << 24) | ((f - 1u) << 12) | start;
 #if NZR_COMPACT_TABLES
         entry_table[i] = entry;
         memset(slots + start, (int)i, f);
@@ -105,8 +138,9 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
 #else
         for (unsigned end = start + f; start < end; ++start) slots[start] = entry;
 #endif
+        ++symbol;
     }
-    if (start != NZR_SLOTS) return 1;
+    if (start != NZR_SLOTS || (size_t)(stream->end - row) < 4) return 1;
     stream->state = le(row, 4);
     if (stream->state < RANS_LOW || stream->state >> 31) return 1;
     stream->next = row + 4;
@@ -130,10 +164,24 @@ static int pull(Stream *stream, unsigned *out) {
     const uint32_t frequency = ((entry >> RANS_BITS) & (NZR_SLOTS - 1)) + 1;
     stream->state = frequency * (stream->state >> RANS_BITS)
                   + slot - (entry & (NZR_SLOTS - 1));
+#if NZR_BOUNDED_RENORM
+    /* Before renormalization state >= (RANS_LOW >> RANS_BITS) = 2^11:
+     * positive frequency and nonnegative slot offset. Two bytes suffice
+     * to restore the invariant state >= 2^23. Check each byte independently. */
+    if (stream->state < RANS_LOW) {
+        if (stream->next == stream->end) return 1;
+        stream->state = (stream->state << 8) | *stream->next++;
+        if (stream->state < RANS_LOW) {
+            if (stream->next == stream->end) return 1;
+            stream->state = (stream->state << 8) | *stream->next++;
+        }
+    }
+#else
     while (stream->state < RANS_LOW) {
         if (stream->next == stream->end) return 1;
         stream->state = (stream->state << 8) | *stream->next++;
     }
+#endif
     *out = entry >> 24;
     return 0;
 }

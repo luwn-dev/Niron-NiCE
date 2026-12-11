@@ -37,7 +37,7 @@ def normalize(data):
     return weights
 
 
-def encode_stream(data):
+def encode_stream(data, compact_model=False):
     raw = b"\0" + data
     if not data:
         return raw
@@ -60,22 +60,58 @@ def encode_stream(data):
         q, r = divmod(x, f)
         x = (q << SCALE) + r + starts[symbol]
     variant = b"\1" + table + struct.pack("<I", x) + bytes(reversed(tail))
-    return min((raw, variant), key=len)
+    variants = [raw, variant]
+    if compact_model:
+        support = bytearray(32)
+        ordered = sorted(weights)
+        frequencies = bytearray()
+        for i, symbol in enumerate(ordered):
+            support[symbol >> 3] |= 1 << (symbol & 7)
+            if i + 1 == len(ordered):
+                continue
+            weight = weights[symbol]
+            if weight < 128:
+                frequencies.append(weight)
+            else:
+                frequencies.extend((128 | (weight & 127), weight >> 7))
+        variants.append(b"\2" + support + frequencies
+                        + struct.pack("<I", x) + bytes(reversed(tail)))
+    return min(variants, key=len)
 
 
 def decode_stream(frame, count):
     if frame[0] == 0:
         assert len(frame) == count + 1
         return frame[1:]
-    assert frame[0] == 1
-    (k,) = struct.unpack_from("<H", frame, 1)
-    index = 3
     table = []
-    for _ in range(k):
-        s, f = struct.unpack_from("<BH", frame, index)
-        index += 3
-        low = len(table)
-        table.extend([(s, f, low)] * f)
+    if frame[0] == 1:
+        (k,) = struct.unpack_from("<H", frame, 1)
+        index = 3
+        for _ in range(k):
+            s, f = struct.unpack_from("<BH", frame, index)
+            index += 3
+            low = len(table)
+            table.extend([(s, f, low)] * f)
+    else:
+        assert frame[0] == 2 and len(frame) >= 37
+        symbols = [s for s in range(256)
+                   if frame[1 + (s >> 3)] & (1 << (s & 7))]
+        assert symbols
+        index = 33
+        for i, s in enumerate(symbols):
+            if i + 1 == len(symbols):
+                f = STATES - len(table)
+            else:
+                f = frame[index]
+                index += 1
+                if f & 128:
+                    upper = frame[index]
+                    index += 1
+                    assert 0 < upper <= 31
+                    f = (f & 127) | (upper << 7)
+            assert 0 < f <= STATES - len(table)
+            low = len(table)
+            table.extend([(s, f, low)] * f)
     assert len(table) == STATES
     (x,) = struct.unpack_from("<I", frame, index)
     index += 4
@@ -168,10 +204,10 @@ def h0(data):
 
 
 
-def pack_frame(raw, tokens, split=8, by_rank=False):
+def pack_frame(raw, tokens, split=8, by_rank=False, compact_model=False):
     """Complete experimental frame; all model and framing bytes count."""
     streams = factor(tokens, split, by_rank)
-    packed = [encode_stream(s) for s in streams]
+    packed = [encode_stream(s, compact_model) for s in streams]
     header = struct.pack("<4sBBIB", b"NZR1", split, by_rank,
                          len(raw) // 2, len(streams))
     block = header + b"".join(struct.pack("<II", len(s), len(p))
@@ -259,7 +295,7 @@ def cost_parse(raw, costs, max_candidates=128):
     return out, best[0]
 
 
-def choose_parse(raw, passes=3):
+def choose_parse(raw, passes=3, compact_model=False):
     """Re-estimate costs, retain the smallest actual complete frame.
 
     This is not a proof of globally optimal compressed size: costs are fixed
@@ -267,12 +303,12 @@ def choose_parse(raw, passes=3):
     """
     tokens = list(tokens_from_pairs(raw))
     best_tokens = tokens
-    best_frame = pack_frame(raw, tokens)
+    best_frame = pack_frame(raw, tokens, compact_model=compact_model)
     sizes = [len(best_frame)]
     seen = {tuple(tokens)}
     for _ in range(passes):
         candidate, _ = cost_parse(raw, symbol_costs(factor(tokens, 8, False)))
-        block = pack_frame(raw, candidate)
+        block = pack_frame(raw, candidate, compact_model=compact_model)
         sizes.append(len(block))
         if len(block) < len(best_frame):
             best_tokens, best_frame = candidate, block
@@ -286,8 +322,8 @@ def choose_parse(raw, passes=3):
 
 def compare(raw, output_path=None, parser_mode="greedy"):
     tokens = list(tokens_from_pairs(raw))
-    if parser_mode == "cost":
-        tokens, block, sizes = choose_parse(raw)
+    if parser_mode in ("cost", "compact"):
+        tokens, block, sizes = choose_parse(raw, compact_model=parser_mode == "compact")
         print("cost parser complete frame bytes:", sizes, "selected", len(block))
         if output_path:
             output_path.write_bytes(block)
@@ -327,7 +363,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output", type=Path, help="write the fixed split-8 NZR1 frame"
     )
-    parser.add_argument("--parser", choices=("greedy", "cost"), default="greedy",
+    parser.add_argument("--parser", choices=("greedy", "cost", "compact"), default="greedy",
                         help="experimental split-8 cost parser, or baseline")
     args = parser.parse_args()
     compare(args.raw.read_bytes(), args.output, args.parser)

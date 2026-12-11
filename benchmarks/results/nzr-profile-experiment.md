@@ -51,3 +51,18 @@ The runner now prints both parses and all four decode profiles; it does not
 measure encoder time yet. No compression improvement is claimed until the
 pinned-corpus run completes. The Python encoder is an allocating offline
 research oracle. The native decoder has the same bounds and wire contract.
+
+## Compact frequency model and bounded renormalization
+
+Mode 2 is experimental, not backward-readable by the original decoder.
+The updated decoder reads modes 0, 1 and 2. Mode 2 uses 32 bytes of support,
+ascending symbol order, canonical positive base-128 frequency values (one
+or two bytes), and the final frequency inferred from the 4096-slot sum.
+The encoder chooses the shortest complete stream including its model bytes;
+the legacy encoder remains available. The cost parser retains the smallest
+complete candidate. This is a general model-header optimization rather than
+a new entropy algorithm. The alternative renormalization profile exploits
+the invariant state >= 2^23 before a pull: after the inverse rANS step,
+state >= 2^11, so at most two byte reads are necessary. Both reads are checked
+independently. The default retains the loop. Compare latency, object footprint
+and workspace with the same CRC and inputs. Neither change adds heap storage.

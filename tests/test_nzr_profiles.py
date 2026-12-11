@@ -28,8 +28,8 @@ def frame(fields, count, raw=False):
     return checksum(head + b"".join(packed))
 
 
-def build(work, compact, slice4):
-    path = work / f"profile-{compact}-{slice4}.so"
+def build(work, compact, slice4, renorm=0):
+    path = work / f"profile-{compact}-{slice4}-{renorm}.so"
     wrapper = work / "wrapper.c"
     wrapper.write_text(
         '#include "nzr_decode.h"\n'
@@ -43,7 +43,7 @@ def build(work, compact, slice4):
         shlex.split(os.environ.get("CC", "cc")) +
         ["-std=c99", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
          "-shared", "-fPIC", f"-DNZR_COMPACT_TABLES={compact}",
-         f"-DNZR_CRC_SLICE4={slice4}", "-I", str(ROOT / "research"),
+         f"-DNZR_CRC_SLICE4={slice4}", f"-DNZR_BOUNDED_RENORM={renorm}", "-I", str(ROOT / "research"),
          str(ROOT / "research/nzr_decode.c"), str(wrapper), "-o", str(path)],
         check=True,
     )

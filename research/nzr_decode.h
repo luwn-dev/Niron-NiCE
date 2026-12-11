@@ -5,12 +5,15 @@
 #include <stdint.h>
 
 /* Experimental build-time profiles. Compile every translation unit with the
- * same flags; neither changes the NZR1 wire representation. */
+ * same flags; these profiles do not change the NZR1 wire representation. */
 #ifndef NZR_COMPACT_TABLES
 #define NZR_COMPACT_TABLES 0
 #endif
 #ifndef NZR_CRC_SLICE4
 #define NZR_CRC_SLICE4 0
+#endif
+#ifndef NZR_BOUNDED_RENORM
+#define NZR_BOUNDED_RENORM 0
 #endif
 enum { NZR_STREAMS = 5, NZR_SLOTS = 4096 };
 #if NZR_COMPACT_TABLES

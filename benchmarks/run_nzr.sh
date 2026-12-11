@@ -35,31 +35,32 @@ for name, root, excluded in (
     print(name, len(records), "files")
 PY
 
-for compact in 0 1; do
-    for slice4 in 0 1; do
+for profile in 0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1; do
+        compact=${profile%%-*}
+        rest=${profile#*-}
+        slice4=${rest%%-*}
+        renorm=${rest#*-}
         "${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -I"$root/research" \
-            -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" \
+            -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" -DNZR_BOUNDED_RENORM="$renorm" \
             "$root/research/nzr_decode.c" "$root/benchmarks/nzr_decode_bench.c" \
-            -lzstd -o "$work/benchmark-$compact-$slice4"
+            -lzstd -o "$work/benchmark-$profile"
         if command -v size >/dev/null 2>&1; then
             "${CC:-cc}" -std=c99 -O3 -I"$root/research" \
-                -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" \
-                -c "$root/research/nzr_decode.c" -o "$work/decoder-$compact-$slice4.o"
-            size "$work/decoder-$compact-$slice4.o"
+                -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" -DNZR_BOUNDED_RENORM="$renorm" \
+                -c "$root/research/nzr_decode.c" -o "$work/decoder-$profile.o"
+            size "$work/decoder-$profile.o"
         fi
-    done
 done
 for corpus in genesis sdo; do
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --output "$work/$corpus.nzr"
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser cost --output "$work/$corpus-cost.nzr"
-    for parser in greedy cost; do
+    python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser compact --output "$work/$corpus-compact.nzr"
+    for parser in greedy cost compact; do
         coded="$work/$corpus.nzr"
-        if [ "$parser" = cost ]; then coded="$work/$corpus-cost.nzr"; fi
-        for compact in 0 1; do
-            for slice4 in 0 1; do
-                printf '%s: parser=%s compact=%s crc_slice4=%s\n' "$corpus" "$parser" "$compact" "$slice4"
-                "$work/benchmark-$compact-$slice4" "$work/$corpus.bin" "$coded"
-            done
+        if [ "$parser" != greedy ]; then coded="$work/$corpus-$parser.nzr"; fi
+        for profile in 0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1; do
+            printf '%s: parser=%s profile=%s (compact-crc-renorm)\n' "$corpus" "$parser" "$profile"
+            "$work/benchmark-$profile" "$work/$corpus.bin" "$coded"
         done
     done
 done
