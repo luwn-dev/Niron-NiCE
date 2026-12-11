@@ -82,7 +82,17 @@ static inline unsigned @lowbit(uint64_t x){
 }
 /* At most 16 active positions per group. Count is truncated unary;
  * support is colex rank among k-subsets; values remain fixed nonzero ranks. */
-static inline size_t @conditional(const uint64_t *v,size_t n,uint8_t *dst){
+static inline size_t @conditional_size(const uint64_t *v,size_t n){
+    size_t bits=0,total=n*@ACTIVE;
+    for(size_t base=0;base<total;){
+        unsigned g=(unsigned)(total-base<16?total-base:16),k=0;
+@COUNT_VALUES
+        bits+=(k<g?k+1:g)+@bwidth[g][k];
+        base+=g;
+    }
+    return (bits+7)/8;
+}
+static inline size_t @conditional_write(const uint64_t *v,size_t n,uint8_t *dst){
     size_t pos=0,total=n*@ACTIVE;
     for(size_t base=0;base<total;){
         unsigned g=(unsigned)(total-base<16?total-base:16),k=0,rank=0;
@@ -94,15 +104,13 @@ static inline size_t @conditional(const uint64_t *v,size_t n,uint8_t *dst){
             }
         }
         unsigned cw=k<g?k+1:g,w=@bwidth[g][k];
-        if(dst){
-            @put(dst,pos,cw,(UINT64_C(1)<<k)-1);
-            @put(dst,pos+cw,w,rank);
-        }
+        @put(dst,pos,cw,(UINT64_C(1)<<k)-1);
+        @put(dst,pos+cw,w,rank);
         pos+=cw+w;
         while(mask){
             unsigned j=@lowbit(mask);mask&=mask-1;
             size_t t=base+j;unsigned f=@fieldmap[t%@ACTIVE];
-            if(dst)@put(dst,pos,@swidth[f],v[@index(t)]-1);
+            @put(dst,pos,@swidth[f],v[@index(t)]-1);
             pos+=@swidth[f];
         }
         base+=g;
@@ -158,7 +166,7 @@ static inline size_t @choice(const uint64_t *v,size_t n,unsigned allowed,unsigne
     /* Every conditional group consumes at least one count bit.
        A tied lower bound cannot beat the earlier mode. */
     if((allowed&8u)&&((n*@ACTIVE+15)/16+7)/8<dense){
-        size_t conditional=@conditional(v,n,NULL);
+        size_t conditional=@conditional_size(v,n);
         if(conditional<dense){dense=conditional;*mode=3;}
     }
     return dense;
@@ -187,7 +195,7 @@ static inline int @adaptive_plan_mask(const uint64_t *v,size_t n,size_t elements
 static inline int @adaptive_plan(const uint64_t *v,size_t n,size_t elements,unsigned *mode,size_t *bytes){
     return @adaptive_plan_mask(v,n,elements,@DECODER_MASK,mode,bytes);
 }
-static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_t *dst){
+static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,size_t bytes,uint8_t *dst){
     size_t written=0;
     if(mode==0){
         size_t size=0;(void)@size(n,&size);
@@ -207,9 +215,8 @@ static inline size_t @emit_block(const uint64_t *v,size_t n,unsigned mode,uint8_
         return pos;
     }
     if(mode==3){
-        size_t bytes=@conditional(v,n,NULL);
         for(size_t i=0;i<bytes;++i)dst[i]=0;
-        return @conditional(v,n,dst);
+        return @conditional_write(v,n,dst);
     }
     size_t mask=(n*@ACTIVE+7)/8,bits=@sparse_bits(v,n),pos=0,flag=0;
     for(size_t i=0;i<mask+(bits+7)/8;++i)dst[i]=0;
@@ -237,9 +244,9 @@ static inline int @adaptive_pack_mask(const uint64_t *v,size_t n,size_t elements
         size_t pos=1;
         for(size_t i=0;i<n;){
             size_t k=n-i<@BLOCK?n-i:@BLOCK;unsigned m=0;
-            (void)@choice(v+i*@FIELDS,k,allowed,&m);
+            size_t payload=@choice(v+i*@FIELDS,k,allowed,&m);
             dst[pos++]=(uint8_t)m;
-            pos+=@emit_block(v+i*@FIELDS,k,m,dst+pos);i+=k;
+            pos+=@emit_block(v+i*@FIELDS,k,m,payload,dst+pos);i+=k;
         }
     }
     *written=bytes;return 0;
@@ -375,6 +382,18 @@ def generate_adaptive(rad,cap,name,decoder_mask=15,fast_window=True,consumer="u6
     # Specialize uniform nonzero power-of-two alphabets. A group of at
     # most 16 ranks fits a u64 for widths 0..4, and has no invalid digits.
     active=[r for r in rad if r>1]
+    widths={(r-2).bit_length() for r in active}
+    if len(widths)==1:
+        width=next(iter(widths))
+        count_values=f"""        for(unsigned j=0;j<g;++j)k+=v[@index(base+j)]!=0;
+        bits+=k*{width}u;"""
+    else:
+        count_values="""        for(unsigned j=0;j<g;++j){
+            size_t t=base+j;
+            unsigned present=v[@index(t)]!=0;
+            k+=present;
+            bits+=present*@swidth[@fieldmap[t%@ACTIVE]];
+        }"""
     uniform=len(set(active))==1 and (active[0]-1)&(active[0]-2)==0 and (active[0]-2).bit_length()<=4
     if uniform:
         w=(active[0]-2).bit_length()
@@ -580,6 +599,7 @@ static inline unsigned @rank_width(unsigned g,unsigned k){
                   "@MAP":",".join(str(i) for i,r in enumerate(rad) if r>1),
                   "@INDEX":"t" if len(active)==len(rad) else "(t/@ACTIVE)*@FIELDS+@fieldmap[t%@ACTIVE]",
                   "@READ_GROUP":group_reader,"@WINDOW_HELPER":window_helper,"@READ_VALUES":read,
+                  "@COUNT_VALUES":count_values,
                   "@DECODER_MASK":str(decoder_mask)+"u",
                   "@BINOM":matrix(binom),"@BWIDTH":matrix([[(max(1,x)-1).bit_length() for x in row] for row in binom]),
                   "@DENSE_WRITE":"\n".join(write),"@RANK_CHECKS":"\n".join(checks)}

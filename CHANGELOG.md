@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add a portable streaming CLI for Genesis record pairs, with versioned framing, per-frame CRC-32, validation and cross-platform build artifacts.
+
+- Count conditional encoder size without computing support ranks for the planner and reuse the exact planned payload length during emission. Existing adaptive wire bytes are unchanged.
+
+- Use a bounded two-byte refill for legacy 9/14-bit Prefix decoding. Preserve A0/A2 validation and output bytes.
+
 - Checked C99 A0/A2 encoder, decoder and size planner; reciprocal B5 decoding, pinned native reference, cross-host and WASM test infrastructure.
 
 - Separate MR64 exact-width schema rank/unrank and bit I/O, conditional sparse8 category ranking; reciprocal multiply, independent arbitrary-precision tests, finite-language/type-class/LZ research oracles.
