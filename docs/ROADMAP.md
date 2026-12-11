@@ -30,3 +30,7 @@ Bounded conditional windows, direct support shortcuts and compile-time mode-rest
 Narrow adaptive output and fused modular sum implemented. [Consumer measurements](../benchmarks/results/2026-12-01-consumers.md). Prioritize independent support kernels, causal transforms, exact measured kernel choice and bounded dictionary primitives; maximum-ratio compression is a separate later research phase. Additional fused computations and real workload comparison remain open.
 
 Independent 16-position support kernels (scan, binary, fixed and SIMD), reversible modular delta and bounded 64-symbol rank/select are implemented as separate primitives. Same-wire adaptive compact/pair/tiled/hybrid reconstruction and measured full-wire selector are implemented. [Matched measurements](../benchmarks/results/2026-12-01-support-profiles.md) show that vector gains are workload-dependent; scalar remains the default. Next: reduce serial extraction/scatter overhead, broaden real-workload and external baselines, measure complete linked size and peak RAM, integrate causal consumers, then investigate higher compression ratios. General instruction superoptimization remains open.
+
+[Product plan and public benchmark contract](PRODUCT.md).
+
+[Native bounded-window rANS experiment](../benchmarks/results/2026-12-11-nzr-native.md).
