@@ -27,6 +27,18 @@ ctest --test-dir build -C Release --output-on-failure
 
 Or compile src/niron_nice.c directly with your C99 toolchain and include directory. For freestanding WebAssembly use `sh scripts/build-wasm.sh` (Clang + LLD), then `node tests/test_wasm.mjs`.
 
+The build also produces `niron-nice` (`niron-nice.exe` on Windows). Install it with `cmake --install build --prefix dist --config Release` or download the platform artifact from a successful [CI run](https://github.com/luwn-dev/Niron-NiCE/actions/workflows/ci.yml). The installed binary is under `bin/`. From a shell with the executable on PATH (use Command Prompt on Windows):
+
+```sh
+niron-nice pack < records.bin > records.nice
+niron-nice verify < records.nice
+niron-nice unpack < records.nice > restored.bin
+```
+
+`records.bin` contains consecutive `[value, rank]` byte pairs with ranks 0–20. The CLI handles any number of records in bounded chunks and checks each frame's CRC-32. The [experimental stream format](docs/FORMAT.md#cli-stream-version-1) defines how to use the result and handle failures.
+
+To try actual Genesis data, run `python examples/nas0_records.py encode path/to/source.nas0 > records.bin` first. Use the same script with `decode restored.bin` to reconstruct canonical NAS0 tokens. This example preserves the assembled result and normalizes whitespace and comments.
+
 ```c
 #include "niron_nice.h"
 uint8_t records[] = {42, 0, 17, 3};
@@ -65,3 +77,5 @@ Generate a restricted adaptive header with `--modes 1`, `3`, `7` or `15` (any od
 Adaptive `--consumer u8|u16|u32|u64|sum` specializes output without changing the wire. [Matched consumer benchmarks](benchmarks/results/2026-12-01-consumers.md).
 
 [Independent support SIMD, reversible causal delta and bounded symbol dictionary](docs/CAUSAL_KERNELS.md) provide separately checked kernels. Adaptive `--support-profile scalar|compact|pair|tiled|hybrid` selects same-wire reconstruction; [full-wire measured selector](generator/select_adaptive_support.py) applies explicit latency and object-size constraints. [Support profile measurements](benchmarks/results/2026-12-01-support-profiles.md) include losing cases. Scalar remains the default.
+
+[Adaptive encoder and Genesis corpus results](benchmarks/results/2026-12-11-alpha-cli-encoder.md) record matched encoder timings and the CLI's actual compressed size against LZ4 and Zstd on canonical NAS0 sources.
