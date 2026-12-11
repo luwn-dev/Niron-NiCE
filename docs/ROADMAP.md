@@ -34,3 +34,10 @@ Independent 16-position support kernels (scan, binary, fixed and SIMD), reversib
 [Product plan and public benchmark contract](PRODUCT.md).
 
 [Native bounded-window rANS experiment](../benchmarks/results/2026-12-11-nzr-native.md).
+
+NZR1 same-wire profile experiment: direct 80-KiB tables versus compact
+25-KiB tables, and bytewise versus slicing-by-four IEEE CRC-32. Four build
+profiles, unchanged default, cross-profile oracle and CRC-valid malformed
+input tests, and matched real-corpus runner. See
+[experiment contract](../benchmarks/results/nzr-profile-experiment.md).
+Performance selection is pending measurements; no stable format change.

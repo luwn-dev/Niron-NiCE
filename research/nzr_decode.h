@@ -4,9 +4,25 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Experimental build-time profiles. Compile every translation unit with the
+ * same flags; neither changes the NZR1 wire representation. */
+#ifndef NZR_COMPACT_TABLES
+#define NZR_COMPACT_TABLES 0
+#endif
+#ifndef NZR_CRC_SLICE4
+#define NZR_CRC_SLICE4 0
+#endif
 enum { NZR_STREAMS = 5, NZR_SLOTS = 4096 };
+#if NZR_COMPACT_TABLES
+typedef uint8_t nzr_slot;
+#else
+typedef uint32_t nzr_slot;
+#endif
 typedef struct {
-    uint32_t slots[NZR_STREAMS][NZR_SLOTS];
+    nzr_slot slots[NZR_STREAMS][NZR_SLOTS];
+#if NZR_COMPACT_TABLES
+    uint32_t entries[NZR_STREAMS][256];
+#endif
 } nzr_workspace;
 
 /* Research split-8 profile. Caller provides disjoint buffers and workspace.

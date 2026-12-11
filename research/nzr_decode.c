@@ -5,7 +5,10 @@
 enum { RANS_BITS = 12, RANS_LOW = 1 << 23, FRAME_HEADER = 11 + NZR_STREAMS * 8 };
 typedef struct {
     const uint8_t *next, *end;
-    const uint32_t *slots;
+    const nzr_slot *slots;
+#if NZR_COMPACT_TABLES
+    const uint32_t *entries;
+#endif
     uint32_t state;
     size_t left;
 } Stream;
@@ -52,13 +55,27 @@ static uint32_t crc32_bytes(const uint8_t *src, size_t size) {
         0xb3667a2eu, 0xc4614ab8u, 0x5d681b02u, 0x2a6f2b94u, 0xb40bbe37u, 0xc30c8ea1u, 0x5a05df1bu, 0x2d02ef8du
     };
     uint32_t crc = UINT32_MAX;
-    for (size_t i = 0; i < size; ++i)
+    size_t i = 0;
+#if NZR_CRC_SLICE4
+#include "nzr_crc_slice4.inc"
+    for (; size - i >= 4; i += 4) {
+        crc ^= le(src + i, 4);
+        crc = slices[2][crc & 255u] ^ slices[1][(crc >> 8) & 255u]
+            ^ slices[0][(crc >> 16) & 255u] ^ table[crc >> 24];
+    }
+#endif
+    for (; i < size; ++i)
         crc = (crc >> 8) ^ table[(crc ^ src[i]) & 255u];
     return ~crc;
 }
 
-static int init(Stream *stream, uint32_t *slots, const uint8_t *data,
-                size_t size, size_t count) {
+static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
+                const uint8_t *data, size_t size, size_t count) {
+    nzr_slot *slots = workspace->slots[index];
+#if NZR_COMPACT_TABLES
+    uint32_t *entries = workspace->entries[index];
+    stream->entries = entries;
+#endif
     if (!size) return 1;
     stream->end = data + size;
     stream->left = count;
@@ -81,7 +98,13 @@ static int init(Stream *stream, uint32_t *slots, const uint8_t *data,
         if (row[0] <= previous || !f || f > NZR_SLOTS - start) return 1;
         previous = row[0];
         const uint32_t entry = ((uint32_t)row[0] << 24) | ((f - 1u) << 12) | start;
+#if NZR_COMPACT_TABLES
+        entries[i] = entry;
+        memset(slots + start, (int)i, f);
+        start += f;
+#else
         for (unsigned end = start + f; start < end; ++start) slots[start] = entry;
+#endif
     }
     if (start != NZR_SLOTS) return 1;
     stream->state = le(row, 4);
@@ -99,7 +122,11 @@ static int pull(Stream *stream, unsigned *out) {
         return 0;
     }
     const uint32_t slot = stream->state & (NZR_SLOTS - 1);
+#if NZR_COMPACT_TABLES
+    const uint32_t entry = stream->entries[stream->slots[slot]];
+#else
     const uint32_t entry = stream->slots[slot];
+#endif
     const uint32_t frequency = ((entry >> RANS_BITS) & (NZR_SLOTS - 1)) + 1;
     stream->state = frequency * (stream->state >> RANS_BITS)
                   + slot - (entry & (NZR_SLOTS - 1));
@@ -135,7 +162,7 @@ int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
         const uint8_t *header = frame + 11 + 8 * i;
         const size_t count = le(header, 4), length = le(header + 4, 4);
         if (count > output_size / 2 || length > size - 4 - pos
-            || init(&streams[i], workspace->slots[i], frame + pos, length, count)) return 1;
+            || init(&streams[i], workspace, i, frame + pos, length, count)) return 1;
         pos += length;
     }
     if (pos != size - 4) return 1;

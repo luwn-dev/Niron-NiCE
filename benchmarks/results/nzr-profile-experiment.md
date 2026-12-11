@@ -1,0 +1,36 @@
+# NZR1 same-wire profile experiment
+
+Two independent compile-time switches (default 0):
+
+| NZR_COMPACT_TABLES | NZR_CRC_SLICE4 | Table workspace | Additional CRC lookup data |
+|---:|---:|---:|---:|
+| 0 | 0 | 81,920 B | 0 B |
+| 0 | 1 | 81,920 B | 3,072 B |
+| 1 | 0 | 25,600 B | 0 B |
+| 1 | 1 | 25,600 B | 3,072 B |
+
+Workspace values follow directly from the array layouts and are asserted in
+the profile tests. Compact tables index a per-stream array of packed entries
+with one byte per slot, reducing workspace by 68.75% at the cost of a dependent
+load. Slicing-by-four uses the same reflected IEEE CRC-32 polynomial and
+checksum coverage; it is not the incompatible CRC-32C instruction. It exchanges
+read-only table space for fewer serial CRC steps. Neither change alters the wire,
+encoder, heap allocation, validation contract or default profile.
+
+Run `python3 tests/test_nzr_profiles.py` on Linux with a C99 compiler. It
+compiles all four variants with strict warnings, checks raw and entropy-coded
+streams against the Python encoder, compares repaired-CRC mutations, checks
+known malformed cases and output canaries. It is not a substitute for
+sanitizer fuzzing or a formal proof.
+
+Run `sh benchmarks/run_nzr.sh ../Genesis ../SDO` with the pinned corpora from
+the [baseline report](2026-12-11-nzr-native.md). The runner builds all four
+variants, prints decoder object sizes where available and reports matched
+output, checked latency, and workspace for each. Reuse the same compiler,
+hardware and inputs; run repeated trials before selecting a default. The
+reported object size is not a complete linked footprint. The benchmark does
+not isolate CRC/setup cost yet.
+
+No measured speed improvement is claimed here. The compact profile may lose
+on some CPUs because of the extra lookup, and the CRC profile may lose on
+small packets or constrained flash. Retain the baseline and record losses.

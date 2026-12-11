@@ -35,9 +35,26 @@ for name, root, excluded in (
     print(name, len(records), "files")
 PY
 
-"${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -I"$root/research" \
-    "$root/research/nzr_decode.c" "$root/benchmarks/nzr_decode_bench.c" -lzstd -o "$work/benchmark"
+for compact in 0 1; do
+    for slice4 in 0 1; do
+        "${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -I"$root/research" \
+            -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" \
+            "$root/research/nzr_decode.c" "$root/benchmarks/nzr_decode_bench.c" \
+            -lzstd -o "$work/benchmark-$compact-$slice4"
+        if command -v size >/dev/null 2>&1; then
+            "${CC:-cc}" -std=c99 -O3 -I"$root/research" \
+                -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" \
+                -c "$root/research/nzr_decode.c" -o "$work/decoder-$compact-$slice4.o"
+            size "$work/decoder-$compact-$slice4.o"
+        fi
+    done
+done
 for corpus in genesis sdo; do
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --output "$work/$corpus.nzr"
-    "$work/benchmark" "$work/$corpus.bin" "$work/$corpus.nzr"
+    for compact in 0 1; do
+        for slice4 in 0 1; do
+            printf '%s: compact=%s crc_slice4=%s\n' "$corpus" "$compact" "$slice4"
+            "$work/benchmark-$compact-$slice4" "$work/$corpus.bin" "$work/$corpus.nzr"
+        done
+    done
 done
