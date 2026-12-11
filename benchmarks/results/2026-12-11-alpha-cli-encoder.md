@@ -58,3 +58,30 @@ patterns here. The next comparison should measure dictionary/window choices,
 encode and decode throughput, and peak working memory on this and additional
 corpora. The NAS0 example also reproduced identical assembled machine bytes
 for all 16 files after normalization on Linux x86-64.
+
+## Checked A0/A2 prefix decoding on the same corpus
+
+The corpus selects Prefix for nine regions and Raw8 for one. The prefix reader
+buffers at most seven bits between records. Each record requires 9 or 14 bits,
+so one new byte is mandatory and a second is sufficient. Making this explicit
+removes the conditional refill loop and preserves bounds, rank and pad checks.
+
+Two checked A0/A2 decoders run in one process on the same 28,565 inner-frame
+bytes. Three paired local runs measured **2.12–2.42×** faster decoding on the
+same x86-64 host. A representative run was **121.75 → 57.42 µs** per corpus.
+This excludes CLI framing and CRC. Separately, the size-optimized freestanding
+object increased from 3,099 to 3,113 bytes with no undefined symbols
+(`-Os -ffreestanding -fno-builtin -fno-stack-protector`).
+
+```sh
+bench_dir=$(mktemp -d)
+python3 benchmarks/genesis_corpus.py ../Niron-Genesis build/niron-nice --records "$bench_dir/records.bin"
+git show fe6fead:src/niron_nice.c > "$bench_dir/old.c"
+cc -std=c99 -O3 -Iinclude -Dniron_nice_bound=baseline_bound \
+  -Dniron_nice_plan=baseline_plan -Dniron_nice_encode=baseline_encode \
+  -Dniron_nice_validate=baseline_validate -Dniron_nice_decode=baseline_decode \
+  -c "$bench_dir/old.c" -o "$bench_dir/old.o"
+cc -std=c99 -O3 -Iinclude src/niron_nice.c benchmarks/genesis_prefix_bench.c \
+  "$bench_dir/old.o" -o "$bench_dir/prefix"
+"$bench_dir/prefix" < "$bench_dir/records.bin"
+```

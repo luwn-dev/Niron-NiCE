@@ -60,6 +60,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("genesis", type=Path, help="Niron-Genesis checkout")
     parser.add_argument("cli", type=Path, help="built niron-nice executable")
+    parser.add_argument("--records", type=Path, help="also save the raw record corpus")
     args = parser.parse_args()
     files = sorted(path for path in args.genesis.rglob("*.nas0")
                    if "archive" not in path.relative_to(args.genesis).parts)
@@ -69,6 +70,8 @@ def main():
         ["git", "-C", str(args.genesis), "rev-parse", "HEAD"], text=True
     ).strip()
     data = b"".join(to_records(path.read_bytes()) for path in files)
+    if args.records:
+        args.records.write_bytes(data)
     cli = args.cli.resolve()
     packed = subprocess.check_output([cli, "pack"], input=data)
     if subprocess.check_output([cli, "unpack"], input=packed) != data:
