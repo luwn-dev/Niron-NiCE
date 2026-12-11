@@ -34,3 +34,9 @@ not isolate CRC/setup cost yet.
 No measured speed improvement is claimed here. The compact profile may lose
 on some CPUs because of the extra lookup, and the CRC profile may lose on
 small packets or constrained flash. Retain the baseline and record losses.
+
+The `nzr-native-benchmark` CI matrix checks out Genesis and SDO at the full
+pinned commit IDs, runs the same comparison on Linux x86-64 and AArch64,
+and uploads `nzr-native-<runner>` logs with CPU, compiler, dependency and
+revision provenance. Hosted-runner timing is exploratory, not a release
+performance guarantee; use dedicated hardware for promotion decisions.

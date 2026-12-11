@@ -194,3 +194,47 @@ jobs:
             tiled.txt
             tiled.json
             adaptive-selected.h
+
+  nzr-native-benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: luwn-dev/Niron-Genesis
+          ref: aeaaa6dcc5ffd77347483c2fd1c9ee16b1f27117
+          path: _corpora/genesis
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: luwn-dev/Niron-SDO
+          ref: fe9670b41d1fca4e78c08fc1f134dae521bb5cbc
+          path: _corpora/sdo
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libzstd-dev
+      - name: Pinned real-corpus comparison
+        run: |
+          set -o pipefail
+          {
+            git rev-parse HEAD
+            git -C _corpora/genesis rev-parse HEAD
+            git -C _corpora/sdo rev-parse HEAD
+            uname -a
+            lscpu
+            cc --version
+            python3 --version
+            dpkg-query -W libzstd-dev
+            sh benchmarks/run_nzr.sh _corpora/genesis _corpora/sdo
+          } 2>&1 | tee nzr-native.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nzr-native-${{ matrix.os }}
+          path: nzr-native.txt
+          if-no-files-found: warn
