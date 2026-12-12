@@ -66,6 +66,7 @@ for corpus in genesis sdo; do
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser cost --output "$work/$corpus-cost.nzr"
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser compact --output "$work/$corpus-compact.nzr"
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser refine --output "$work/$corpus-refine.nzr"
+    python3 "$root/research/nzr_precision.py" "$work/$corpus.bin"
     if [ -n "${NZR_MATCHED_DIR:-}" ]; then
         mkdir -p "$NZR_MATCHED_DIR"
         cp "$work/$corpus.bin" "$work/$corpus-"*.nzr "$NZR_MATCHED_DIR/"

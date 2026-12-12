@@ -13,14 +13,14 @@ STATES = 1 << SCALE
 RANS_L = 1 << 23
 
 
-def normalize(data):
+def normalize(data, states=STATES):
     counts = collections.Counter(data)
-    weights = {s: max(1, count * STATES // len(data)) for s, count in counts.items()}
-    difference = STATES - sum(weights.values())
+    weights = {s: max(1, count * states // len(data)) for s, count in counts.items()}
+    difference = states - sum(weights.values())
     if difference > 0:
         order = sorted(
             counts,
-            key=lambda s: (counts[s] * STATES % len(data), counts[s]),
+            key=lambda s: (counts[s] * states % len(data), counts[s]),
             reverse=True,
         )
         for i in range(difference):
@@ -33,7 +33,7 @@ def normalize(data):
             difference += step
             if difference == 0:
                 break
-    assert sum(weights.values()) == STATES
+    assert sum(weights.values()) == states
     return weights
 
 
