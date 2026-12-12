@@ -29,6 +29,27 @@ static uint32_t le(const uint8_t *src, unsigned width) {
     return value;
 }
 
+#if defined(__x86_64__) && defined(__PCLMUL__) && defined(NZR_PCLMUL) && NZR_PCLMUL
+#include <wmmintrin.h>
+#define NZR_USE_PCLMUL 1
+
+static inline __m128i load_block(const uint8_t *p) {
+    __m128i v;
+    memcpy(&v, p, sizeof v);
+    return v;
+}
+
+/* Reflected order. Multiplication of two reversed 64-bit polynomials
+ * contributes one implicit x in the reversed 128-bit product. For a
+ * stride of s bits, use reversed remainders of x^(s+63) and x^(s-1)
+ * modulo x^32 + 0x04c11db7 in the low and high lanes respectively. */
+static inline __m128i fold_block(__m128i a, __m128i b, __m128i factor) {
+    __m128i first = _mm_clmulepi64_si128(a, factor, 0x00);
+    __m128i last = _mm_clmulepi64_si128(a, factor, 0x11);
+    return _mm_xor_si128(b, _mm_xor_si128(first, last));
+}
+#endif
+
 static uint32_t crc32_bytes(const uint8_t *src, size_t size) {
 #ifdef NZR_USE_ARM_CRC
     /* IEEE, not Castagnoli. Explicit LE input also handles unaligned frames. */
@@ -81,6 +102,29 @@ static uint32_t crc32_bytes(const uint8_t *src, size_t size) {
     };
     uint32_t crc = UINT32_MAX;
     size_t i = 0;
+#ifdef NZR_USE_PCLMUL
+    if (size >= 64) {
+        const __m128i one = _mm_set_epi64x((int64_t)UINT64_C(0x9ba54c6f00000000),
+                                           INT64_C(0x65673b4600000000));
+        const __m128i four = _mm_set_epi64x((int64_t)UINT64_C(0xcad38e8f00000000),
+                                            INT64_C(0x653d982200000000));
+        __m128i a = _mm_xor_si128(load_block(src), _mm_cvtsi32_si128(-1));
+        __m128i b = load_block(src+16), c = load_block(src+32), d = load_block(src+48);
+        for (i = 64; size-i >= 64; i += 64) {
+            a = fold_block(a, load_block(src+i), four);
+            b = fold_block(b, load_block(src+i+16), four);
+            c = fold_block(c, load_block(src+i+32), four);
+            d = fold_block(d, load_block(src+i+48), four);
+        }
+        a = fold_block(fold_block(fold_block(a, b, one), c, one), d, one);
+        for (; size-i >= 16; i += 16) a = fold_block(a, load_block(src+i), one);
+        uint8_t tail[16];
+        memcpy(tail, &a, sizeof tail);
+        crc = 0;
+        for (unsigned j = 0; j < sizeof tail; ++j)
+            crc = (crc >> 8) ^ table[(crc ^ tail[j]) & 255u];
+    }
+#endif
 #if NZR_CRC_SLICE4
 #include "nzr_crc_slice4.inc"
     for (; size - i >= 4; i += 4) {
@@ -159,6 +203,12 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
             }
         }
         if ((int)symbol <= previous || !f || f > NZR_SLOTS - start) return 1;
+#if NZR_INTERVALS
+        /* Store each symbol's lower bound, including gaps in the support. */
+        for (int j = previous + 1; j <= (int)symbol; ++j) slots[j] = (uint16_t)start;
+        previous = (int)symbol;
+        start += f;
+#else
         previous = (int)symbol;
         const uint32_t entry = ((uint32_t)symbol << 24) | ((f - 1u) << 12) | start;
         /* A full-frequency transition is the identity. Only slot zero
@@ -182,8 +232,12 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
 #else
         for (unsigned end = start + f; start < end; ++start) slots[start] = entry;
 #endif
+#endif
         ++symbol;
     }
+#if NZR_INTERVALS
+    for (int j = previous + 1; j < 256; ++j) slots[j] = NZR_SLOTS;
+#endif
     if (start != NZR_SLOTS || (size_t)(stream->end - row) < 4) return 1;
     stream->state = le(row, 4);
     if (stream->state < RANS_LOW || stream->state >> 31) return 1;
@@ -200,7 +254,17 @@ static int pull(Stream *stream, unsigned *out) {
         return 0;
     }
     const uint32_t slot = stream->state & (NZR_SLOTS - 1);
-#if NZR_COMPACT_TABLES
+#if NZR_INTERVALS
+    /* Last lower bound <= slot skips all zero-width intervals. */
+    unsigned symbol = 0;
+    for (unsigned step = 128; step; step >>= 1) {
+        unsigned next = symbol | step;
+        if (stream->slots[next] <= slot) symbol = next;
+    }
+    const uint32_t start = stream->slots[symbol];
+    const uint32_t end = symbol == 255 ? NZR_SLOTS : stream->slots[symbol+1];
+    const uint32_t entry = ((uint32_t)symbol << 24) | ((end-start-1) << 12) | start;
+#elif NZR_COMPACT_TABLES
     const uint32_t entry = stream->entries[stream->slots[slot]];
 #else
     const uint32_t entry = stream->slots[slot];

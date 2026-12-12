@@ -9,6 +9,12 @@
 #ifndef NZR_COMPACT_TABLES
 #define NZR_COMPACT_TABLES 0
 #endif
+#ifndef NZR_INTERVALS
+#define NZR_INTERVALS 0
+#endif
+#if NZR_INTERVALS && NZR_COMPACT_TABLES
+#error Select either interval or compact tables
+#endif
 #ifndef NZR_CRC_SLICE4
 #define NZR_CRC_SLICE4 0
 #endif
@@ -16,13 +22,19 @@
 #define NZR_BOUNDED_RENORM 0
 #endif
 enum { NZR_STREAMS = 5, NZR_SLOTS = 4096 };
-#if NZR_COMPACT_TABLES
+#if NZR_INTERVALS
+typedef uint16_t nzr_slot;
+#elif NZR_COMPACT_TABLES
 typedef uint8_t nzr_slot;
 #else
 typedef uint32_t nzr_slot;
 #endif
 typedef struct {
+#if NZR_INTERVALS
+    nzr_slot slots[NZR_STREAMS][256];
+#else
     nzr_slot slots[NZR_STREAMS][NZR_SLOTS];
+#endif
 #if NZR_COMPACT_TABLES
     uint32_t entries[NZR_STREAMS][256];
 #endif

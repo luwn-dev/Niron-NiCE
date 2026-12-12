@@ -35,15 +35,22 @@ for name, root, excluded in (
     print(name, len(records), "files")
 PY
 
-profiles="0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1 stages"
+profiles="0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1 stages intervals"
 if [ "$(uname -m)" = aarch64 ] && grep -qw crc32 /proc/cpuinfo; then
     profiles="$profiles arm-crc"
+fi
+if [ "$(uname -m)" = x86_64 ] && grep -qw pclmulqdq /proc/cpuinfo; then
+    profiles="$profiles pclmul pclmul-stages"
+    python3 "$root/tests/test_nzr_crc.py"
 fi
 for profile in $profiles; do
         flags=""
         label=$profile
         case "$label" in
+            intervals) flags="-DNZR_INTERVALS=1"; profile=0-1-0 ;;
             stages) flags="-DNZR_PROFILE_STAGES"; profile=0-1-0 ;;
+            pclmul) flags="-mpclmul -DNZR_PCLMUL=1"; profile=0-0-0 ;;
+            pclmul-stages) flags="-mpclmul -DNZR_PCLMUL=1 -DNZR_PROFILE_STAGES"; profile=0-0-0 ;;
             arm-crc) flags="-march=armv8-a+crc -DNZR_ARM_CRC=1"; profile=0-0-0 ;;
         esac
         compact=${profile%%-*}

@@ -29,8 +29,8 @@ def frame(fields, count, raw=False):
     return checksum(head + b"".join(packed))
 
 
-def build(work, compact, slice4, renorm=0):
-    path = work / f"profile-{compact}-{slice4}-{renorm}.so"
+def build(work, compact, slice4, renorm=0, intervals=0):
+    path = work / f"profile-{compact}-{slice4}-{renorm}-{intervals}.so"
     wrapper = work / "wrapper.c"
     wrapper.write_text(
         '#include "nzr_decode.h"\n'
@@ -43,7 +43,7 @@ def build(work, compact, slice4, renorm=0):
     subprocess.run(
         shlex.split(os.environ.get("CC", "cc")) +
         ["-std=c99", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-         "-shared", "-fPIC", f"-DNZR_COMPACT_TABLES={compact}",
+         "-shared", "-fPIC", f"-DNZR_COMPACT_TABLES={compact}", f"-DNZR_INTERVALS={intervals}",
          f"-DNZR_CRC_SLICE4={slice4}", f"-DNZR_BOUNDED_RENORM={renorm}", "-I", str(ROOT / "research"),
          str(ROOT / "research/nzr_decode.c"), str(wrapper), "-o", str(path)],
         check=True,
@@ -53,7 +53,7 @@ def build(work, compact, slice4, renorm=0):
     lib.check.argtypes = [ctypes.c_void_p, ctypes.c_size_t,
                           ctypes.c_void_p, ctypes.c_size_t]
     lib.check.restype = ctypes.c_int
-    assert lib.workspace_size() == (25600 if compact else 81920)
+    assert lib.workspace_size() == (2560 if intervals else 25600 if compact else 81920)
     return lib
 
 
@@ -71,6 +71,8 @@ def main():
     rng = random.Random(0x4E5A5231)
     with tempfile.TemporaryDirectory() as tmp:
         libs = [build(Path(tmp), c, s) for c in (0, 1) for s in (0, 1)]
+
+        libs.append(build(Path(tmp), 0, 0, intervals=1))
 
         def verify(data, n, expected=None, invalid=False):
             results = [decode(lib, data, n) for lib in libs]
@@ -138,7 +140,7 @@ def main():
         for data, n in valid:
             verify(checksum(data[:-4] + b"\0"), n, invalid=True)
             verify(data, n + 2, invalid=True)
-    print("NZR1: four profiles match the Python oracle and malformed-frame checks")
+    print("NZR1: five profiles match the Python oracle and malformed-frame checks")
 
 
 if __name__ == "__main__":

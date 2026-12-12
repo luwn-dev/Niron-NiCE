@@ -14,6 +14,8 @@ def main():
         libs = [build(Path(tmp), c, s, r)
                 for c in (0, 1) for s in (0, 1) for r in (0, 1)]
 
+        libs.append(build(Path(tmp), 0, 1, 1, intervals=1))
+
         def verify(data, n, expected=None, invalid=False):
             results = [decode(lib, data, n) for lib in libs]
             assert all(x == results[0] for x in results)
