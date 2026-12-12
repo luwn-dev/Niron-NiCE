@@ -37,7 +37,7 @@ def normalize(data, states=STATES):
     return weights
 
 
-def encode_stream(data, compact_model=False):
+def encode_stream(data, compact_model=False, force_entropy=False):
     raw = b"\0" + data
     if not data:
         return raw
@@ -60,6 +60,8 @@ def encode_stream(data, compact_model=False):
         q, r = divmod(x, f)
         x = (q << SCALE) + r + starts[symbol]
     variant = b"\1" + table + struct.pack("<I", x) + bytes(reversed(tail))
+    if force_entropy:
+        return variant
     variants = [raw, variant]
     if compact_model:
         support = bytearray(32)

@@ -81,3 +81,11 @@ for corpus in genesis sdo; do
         done
     done
 done
+
+# Extended experiments on the Linux benchmark runners only by default.
+if [ "${NICE_EXPERIMENTS:-${GITHUB_ACTIONS:-false}}" = true ]; then
+    python3 "$root/tests/test_spill64.py"
+    python3 "$root/tests/test_nzx.py"
+    sh "$root/benchmarks/run_spill64.sh"
+    sh "$root/benchmarks/run_nzx.sh" "$work" "$1"
+fi

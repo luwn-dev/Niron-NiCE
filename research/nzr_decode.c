@@ -287,3 +287,7 @@ int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
     nzr_mark(5);
     return 0;
 }
+
+#ifdef NZX_EXPERIMENT
+#include "nzx_decode.inc"
+#endif

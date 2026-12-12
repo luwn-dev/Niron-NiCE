@@ -33,4 +33,14 @@ typedef struct {
  * The output is staging storage and may contain a prefix on error. */
 int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
                uint8_t *output, size_t output_size);
+
+#ifdef NZX_EXPERIMENT
+/* Separate offline format. Same disjoint-buffer and staging rules as NZR1. */
+typedef struct {
+    nzr_workspace tables;
+    uint16_t order[4096];
+} nzx_workspace;
+int nzx_decode(nzx_workspace *workspace, const uint8_t *frame, size_t size,
+               uint8_t *output, size_t output_size);
+#endif
 #endif
