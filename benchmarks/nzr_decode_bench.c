@@ -30,6 +30,15 @@ static double now(void) {
     return (double)time.tv_sec * 1e9 + time.tv_nsec;
 }
 
+#ifdef NZR_PROFILE_STAGES
+static double previous, totals[5];
+void nzr_mark(unsigned stage) {
+    double stamp = now();
+    if (stage) totals[stage - 1] += stamp - previous;
+    previous = stamp;
+}
+#endif
+
 static int compare(const void *p, const void *q) {
     const double a = *(const double *)p, b = *(const double *)q;
     return (a > b) - (a < b);
@@ -54,6 +63,9 @@ int main(int argc, char **argv) {
     CHECK(!ZSTD_isError(ZSTD_CCtx_setParameter(encoder, ZSTD_c_checksumFlag, 1)));
     const size_t other = ZSTD_compress2(encoder, zstd, CAPACITY, input, plain);
     CHECK(!ZSTD_isError(other));
+#ifdef NZR_PROFILE_STAGES
+    memset(totals, 0, sizeof totals);
+#endif
     double time[2][SAMPLES];
     for (unsigned sample = 0; sample < SAMPLES; ++sample) {
         for (unsigned i = 0; i < 2; ++i) {
@@ -68,6 +80,22 @@ int main(int argc, char **argv) {
             CHECK(!memcmp(input, output, plain));
         }
     }
+    printf("{\"output_bytes\":%zu,\"wire_bytes\":%zu,\"zstd_bytes\":%zu,"
+           "\"zstd_version\":\"%s\",\"batch\":%d", plain, coded, other,
+           ZSTD_versionString(), REPEATS);
+    for (unsigned k = 0; k < 2; ++k) {
+        printf(",\"%s_ns\":[", k ? "zstd" : "nzr");
+        for (unsigned j = 0; j < SAMPLES; ++j)
+            printf("%s%.2f", j ? "," : "", time[k][j]);
+        printf("]");
+    }
+#ifdef NZR_PROFILE_STAGES
+    printf(",\"stage_mean_ns\":[");
+    for (unsigned j = 0; j < 5; ++j)
+        printf("%s%.2f", j ? "," : "", totals[j] / (SAMPLES * REPEATS));
+    printf("]");
+#endif
+    puts("}");
     for (unsigned k = 0; k < 2; ++k)
         qsort(time[k], SAMPLES, sizeof(double), compare);
     printf("Output %zu B, NZR1 %zu B %.2f us, Zstd-3 plus checksum %zu B %.2f us\n",

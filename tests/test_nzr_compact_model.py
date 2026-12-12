@@ -42,6 +42,19 @@ def main():
         assert isinstance(repaired, bytes) and repaired == data
         verify(repaired, len(plain), plain)
         verify(data, len(plain), plain)
+        # Force both singleton representations, including a bitmap whose
+        # only set bit is in the last byte. The encoder prefers mode 1.
+        for value in (0, 255):
+            bitmap = (1 << value).to_bytes(32, "little")
+            for model in (b"\x01" + struct.pack("<HBH", 1, value, 4096),
+                          b"\x02" + bitmap):
+                state = struct.pack("<I", MODEL["RANS_L"])
+                expected = bytes((value, 5)) * len(values)
+                verify(wrap(encoded[:4] + [model + state], counts), len(plain), expected)
+                for tail in (state[:-1], state + b"\0",
+                             struct.pack("<I", MODEL["RANS_L"] + 1)):
+                    verify(wrap(encoded[:4] + [model + tail], counts),
+                           len(plain), invalid=True)
         assert len(data) < len(frame(fields, len(values)))
         for n in (0, 1, 7, 64, 511, 4097):
             raw = bytes(v for _ in range(n)

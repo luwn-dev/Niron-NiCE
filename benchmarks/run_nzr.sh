@@ -35,30 +35,46 @@ for name, root, excluded in (
     print(name, len(records), "files")
 PY
 
-for profile in 0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1; do
+profiles="0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1 stages"
+if [ "$(uname -m)" = aarch64 ] && grep -qw crc32 /proc/cpuinfo; then
+    profiles="$profiles arm-crc"
+fi
+for profile in $profiles; do
+        flags=""
+        label=$profile
+        case "$label" in
+            stages) flags="-DNZR_PROFILE_STAGES"; profile=0-1-0 ;;
+            arm-crc) flags="-march=armv8-a+crc -DNZR_ARM_CRC=1"; profile=0-0-0 ;;
+        esac
         compact=${profile%%-*}
         rest=${profile#*-}
         slice4=${rest%%-*}
         renorm=${rest#*-}
-        "${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -I"$root/research" \
+        "${CC:-cc}" $flags -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -I"$root/research" \
             -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" -DNZR_BOUNDED_RENORM="$renorm" \
             "$root/research/nzr_decode.c" "$root/benchmarks/nzr_decode_bench.c" \
-            -lzstd -o "$work/benchmark-$profile"
+            -lzstd -o "$work/benchmark-$label"
         if command -v size >/dev/null 2>&1; then
-            "${CC:-cc}" -std=c99 -O3 -I"$root/research" \
+            "${CC:-cc}" $flags -std=c99 -O3 -I"$root/research" \
                 -DNZR_COMPACT_TABLES="$compact" -DNZR_CRC_SLICE4="$slice4" -DNZR_BOUNDED_RENORM="$renorm" \
-                -c "$root/research/nzr_decode.c" -o "$work/decoder-$profile.o"
-            size "$work/decoder-$profile.o"
+                -c "$root/research/nzr_decode.c" -o "$work/decoder-$label.o"
+            size "$work/decoder-$label.o"
         fi
 done
 for corpus in genesis sdo; do
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --output "$work/$corpus.nzr"
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser cost --output "$work/$corpus-cost.nzr"
     python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser compact --output "$work/$corpus-compact.nzr"
-    for parser in greedy cost compact; do
+    python3 "$root/research/nzr_model.py" "$work/$corpus.bin" --parser refine --output "$work/$corpus-refine.nzr"
+    if [ -n "${NZR_MATCHED_DIR:-}" ]; then
+        mkdir -p "$NZR_MATCHED_DIR"
+        cp "$work/$corpus.bin" "$work/$corpus-"*.nzr "$NZR_MATCHED_DIR/"
+    fi
+    for parser in greedy cost compact refine; do
         coded="$work/$corpus.nzr"
         if [ "$parser" != greedy ]; then coded="$work/$corpus-$parser.nzr"; fi
-        for profile in 0-0-0 0-1-0 1-0-0 1-1-0 0-1-1 1-1-1; do
+        sha256sum "$work/$corpus.bin" "$coded"
+        for profile in $profiles; do
             printf '%s: parser=%s profile=%s (compact-crc-renorm)\n' "$corpus" "$parser" "$profile"
             "$work/benchmark-$profile" "$work/$corpus.bin" "$coded"
         done

@@ -57,6 +57,13 @@ def main():
                 assert packed == MODEL["pack_frame"](raw, tokens)
                 for lib in libs:
                     assert decode(lib, packed, len(raw)) == (0, raw)
+                if n <= 511:
+                    _, incumbent, _ = MODEL["choose_parse"](raw, compact_model=True)
+                    chosen, refined, trials = MODEL["refine_parse"](raw)
+                    assert len(refined) == min(trials) <= len(incumbent)
+                    assert refined == MODEL["pack_frame"](raw, chosen, compact_model=True)
+                    for lib in libs:
+                        assert decode(lib, refined, len(raw)) == (0, raw)
     print("NZR1 cost parser: exhaustive small-graph oracle and native wire checks passed")
 
 

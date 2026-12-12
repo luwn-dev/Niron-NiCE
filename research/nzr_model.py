@@ -223,16 +223,16 @@ def pack_frame(raw, tokens, split=8, by_rank=False, compact_model=False):
     return block
 
 
-def symbol_costs(streams):
+def symbol_costs(streams, compact=False, prior=0.5):
     """Integer costs in 1/256 bit units; model absent symbols with smoothing."""
     result = []
     for stream in streams:
-        if encode_stream(stream)[0] == 0:
+        if encode_stream(stream, compact)[0] == 0:
             result.append([8 * 256] * 256)
             continue
         counts = collections.Counter(stream)
-        total = len(stream) + 128
-        result.append([round(256 * math.log2(total / (counts[s] + 0.5)))
+        total = len(stream) + 256 * prior
+        result.append([round(256 * math.log2(total / (counts[s] + prior)))
                        for s in range(256)])
     return result
 
@@ -320,10 +320,31 @@ def choose_parse(raw, passes=3, compact_model=False):
     return best_tokens, best_frame, sizes
 
 
+def refine_parse(raw):
+    """Offline search. Keep the compact incumbent even if a pass regresses."""
+    best, frame, sizes = choose_parse(raw, compact_model=True)
+    tokens = best
+    seen = {tuple(tokens)}
+    for _ in range(4):
+        fields = factor(tokens, 8, False)
+        # Match the actual raw/entropy decision, including bitmap models.
+        tokens, _ = cost_parse(raw, symbol_costs(fields, compact=True, prior=0.2))
+        key = tuple(tokens)
+        if key in seen:
+            break
+        seen.add(key)
+        candidate = pack_frame(raw, tokens, compact_model=True)
+        sizes.append(len(candidate))
+        if len(candidate) < len(frame):
+            best, frame = tokens, candidate
+    return best, frame, sizes
+
+
 def compare(raw, output_path=None, parser_mode="greedy"):
     tokens = list(tokens_from_pairs(raw))
-    if parser_mode in ("cost", "compact"):
-        tokens, block, sizes = choose_parse(raw, compact_model=parser_mode == "compact")
+    if parser_mode in ("cost", "compact", "refine"):
+        tokens, block, sizes = (refine_parse(raw) if parser_mode == "refine" else
+                                choose_parse(raw, compact_model=parser_mode == "compact"))
         print("cost parser complete frame bytes:", sizes, "selected", len(block))
         if output_path:
             output_path.write_bytes(block)
@@ -363,7 +384,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output", type=Path, help="write the fixed split-8 NZR1 frame"
     )
-    parser.add_argument("--parser", choices=("greedy", "cost", "compact"), default="greedy",
+    parser.add_argument("--parser", choices=("greedy", "cost", "compact", "refine"), default="greedy",
                         help="experimental split-8 cost parser, or baseline")
     args = parser.parse_args()
     compare(args.raw.read_bytes(), args.output, args.parser)

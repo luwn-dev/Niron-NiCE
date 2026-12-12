@@ -1,6 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "nzr_decode.h"
 #include <string.h>
+#if defined(__aarch64__) && defined(__ARM_FEATURE_CRC32) && defined(NZR_ARM_CRC) && NZR_ARM_CRC
+#include <arm_acle.h>
+#define NZR_USE_ARM_CRC 1
+#endif
+
+#ifdef NZR_PROFILE_STAGES
+extern void nzr_mark(unsigned stage);
+#else
+#define nzr_mark(stage) ((void)0)
+#endif
 
 enum { RANS_BITS = 12, RANS_LOW = 1 << 23, FRAME_HEADER = 11 + NZR_STREAMS * 8 };
 typedef struct {
@@ -20,6 +30,21 @@ static uint32_t le(const uint8_t *src, unsigned width) {
 }
 
 static uint32_t crc32_bytes(const uint8_t *src, size_t size) {
+#ifdef NZR_USE_ARM_CRC
+    /* IEEE, not Castagnoli. Explicit LE input also handles unaligned frames. */
+    uint32_t crc = UINT32_MAX;
+    while (size >= 8) {
+        uint64_t word = le(src, 4) | ((uint64_t)le(src + 4, 4) << 32);
+        crc = __crc32d(crc, word);
+        src += 8;
+        size -= 8;
+    }
+    while (size) {
+        crc = __crc32b(crc, *src++);
+        --size;
+    }
+    return ~crc;
+#else
     static const uint32_t table[256] = {
         0x00000000u, 0x77073096u, 0xee0e612cu, 0x990951bau, 0x076dc419u, 0x706af48fu, 0xe963a535u, 0x9e6495a3u,
         0x0edb8832u, 0x79dcb8a4u, 0xe0d5e91eu, 0x97d2d988u, 0x09b64c2bu, 0x7eb17cbdu, 0xe7b82d07u, 0x90bf1d91u,
@@ -67,6 +92,7 @@ static uint32_t crc32_bytes(const uint8_t *src, size_t size) {
     for (; i < size; ++i)
         crc = (crc >> 8) ^ table[(crc ^ src[i]) & 255u];
     return ~crc;
+#endif
 }
 
 static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
@@ -98,8 +124,12 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
         /* Bitmap support + canonical base-128 weights, last weight implied.
          * Reserve four state bytes before reading any weight. */
         if (size < 37) return 1;
-        for (unsigned s = 0; s < 256; ++s)
-            entries += (data[1 + (s >> 3)] >> (s & 7)) & 1u;
+        for (unsigned s = 1; s <= 32; ++s) {
+            unsigned bits = data[s];
+            bits -= (bits >> 1) & 0x55u;
+            bits = (bits & 0x33u) + ((bits >> 2) & 0x33u);
+            entries += (bits + (bits >> 4)) & 15u;
+        }
         if (!entries) return 1;
         row = data + 33;
     } else return 1;
@@ -131,6 +161,20 @@ static int init(Stream *stream, nzr_workspace *workspace, unsigned index,
         if ((int)symbol <= previous || !f || f > NZR_SLOTS - start) return 1;
         previous = (int)symbol;
         const uint32_t entry = ((uint32_t)symbol << 24) | ((f - 1u) << 12) | start;
+        /* A full-frequency transition is the identity. Only slot zero
+         * is reachable from RANS_LOW and no renormalization is possible. */
+        if (entries == 1) {
+            if (f != NZR_SLOTS || stream->end - row != 4 ||
+                le(row, 4) != RANS_LOW) return 1;
+#if NZR_COMPACT_TABLES
+            entry_table[0] = entry;
+            slots[0] = 0;
+#else
+            slots[0] = entry;
+#endif
+            start = NZR_SLOTS;
+            break;
+        }
 #if NZR_COMPACT_TABLES
         entry_table[i] = entry;
         memset(slots + start, (int)i, f);
@@ -198,12 +242,15 @@ static void copy_match(uint8_t *out, size_t distance, size_t length) {
 
 int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
                uint8_t *output, size_t output_size) {
+    nzr_mark(0);
     if (!workspace || !frame || (!output && output_size) || size < FRAME_HEADER + 4
         || memcmp(frame, "NZR1", 4) || frame[4] != 8 || frame[5]
         || frame[10] != NZR_STREAMS || output_size % 2
-        || output_size / 2 != le(frame + 6, 4)
-        || crc32_bytes(frame, size - 4) != le(frame + size - 4, 4)) return 1;
+        || output_size / 2 != le(frame + 6, 4)) return 1;
+    nzr_mark(1);
+    if (crc32_bytes(frame, size - 4) != le(frame + size - 4, 4)) return 1;
 
+    nzr_mark(2);
     Stream streams[NZR_STREAMS];
     size_t pos = FRAME_HEADER;
     for (unsigned i = 0; i < NZR_STREAMS; ++i) {
@@ -215,6 +262,7 @@ int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
     }
     if (pos != size - 4) return 1;
 
+    nzr_mark(3);
     for (size_t done = 0; done < output_size;) {
         unsigned shape, high, low;
         if (pull(&streams[0], &shape)) return 1;
@@ -232,8 +280,10 @@ int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
         }
     }
 
+    nzr_mark(4);
     for (unsigned i = 0; i < NZR_STREAMS; ++i)
         if (streams[i].left || streams[i].next != streams[i].end ||
             streams[i].state != RANS_LOW) return 1;
+    nzr_mark(5);
     return 0;
 }
