@@ -16,24 +16,36 @@ sys.path.insert(0, str(ROOT / "research"))
 import nzx
 
 
-def build(path, compact):
+def build(path, compact, block=0):
     wrapper = path / "check.c"
     wrapper.write_text('''#include "nzr_decode.h"
+#include "nzx_recency.h"
 static nzx_workspace w;
+void order_reset(unsigned window) { nzx_order_reset(&w, window); }
+unsigned order_take(unsigned window, unsigned code) { return nzx_order_take(&w, window, code); }
+unsigned order_peek(unsigned window, unsigned code) { return nzx_order_peek(&w, window, code); }
+size_t workspace_size(void) { return sizeof(w); }
 int check(const uint8_t *p, size_t n, uint8_t *o, size_t m) {
     return nzx_decode(&w, p, n, o, m);
 }
 ''')
-    target = path / f"nzx{compact}.so"
+    target = path / f"nzx{compact}-{block}.so"
     subprocess.run(shlex.split(os.environ.get("CC", "cc")) + [
         "-std=c99", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
         "-DNZX_EXPERIMENT", f"-DNZR_COMPACT_TABLES={compact}",
+        f"-DNZX_RECENCY_BLOCK={block}",
         f"-DNZR_BOUNDED_RENORM={compact}", f"-DNZR_CRC_SLICE4={compact}",
         "-fPIC", "-shared", "-I", ROOT / "research", ROOT / "research/nzr_decode.c",
         wrapper, "-o", target], check=True)
     lib = ctypes.CDLL(str(target))
     lib.check.argtypes = [ctypes.c_void_p, ctypes.c_size_t] * 2
     lib.check.restype = ctypes.c_int
+    lib.order_reset.argtypes = [ctypes.c_uint]
+    lib.order_reset.restype = None
+    for func in (lib.order_take, lib.order_peek):
+        func.argtypes = [ctypes.c_uint, ctypes.c_uint]
+        func.restype = ctypes.c_uint
+    lib.workspace_size.restype = ctypes.c_size_t
     return lib
 
 
@@ -50,11 +62,36 @@ def main():
         assert nzx.permute(mapped, window, True) == codes
         assert nzx.unbucket(*nzx.buckets(mapped)) == mapped
     with tempfile.TemporaryDirectory() as tmp:
-        libs = [build(Path(tmp), i) for i in range(2)]
+        libs = [build(Path(tmp), i, b) for i in range(2)
+                for b in (0, 16, 32, 64)]
+
+        # Direct state-machine oracle: every index plus random hits/misses,
+        # all windows, repeatedly rotated blocks and full permutation checks.
+        for window in nzx.WINDOWS:
+            order = list(range(4096))
+            for lib in libs:
+                lib.order_reset(window)
+            indexes = list(range(4096)) + [rng.randrange(4096) for _ in range(4096)]
+            for step, code in enumerate(indexes):
+                expected = order[code]
+                if window:
+                    i = code
+                    if i >= window:
+                        order[i], order[window-1] = order[window-1], order[i]
+                        i = window-1
+                    order.insert(0, order.pop(i))
+                for lib in libs:
+                    assert lib.order_take(window, code) == expected
+                if step % 257 == 0 or step + 1 == len(indexes):
+                    for lib in libs:
+                        assert [lib.order_peek(window, i) for i in range(4096)] == order
+            for lib in libs:
+                lib.order_reset(window)
+                assert [lib.order_peek(window, i) for i in range(4096)] == list(range(4096))
 
         def verify(block, raw, invalid=False, mutated=False):
             results = [decode(lib, block, len(raw)) for lib in libs]
-            assert results[0] == results[1]
+            assert all(result == results[0] for result in results)
             if invalid:
                 assert results[0][0]
             elif not mutated:

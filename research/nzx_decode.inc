@@ -2,6 +2,7 @@
  * Included only by the experimental build of nzr_decode.c.
  * C(256,k) * C(4095,k-1) < 2^(256+12*255). Allow a 12-bit multiplier.
  * Active limbs avoid paying for this conservative bound on each iteration. */
+#include "nzx_recency.h"
 enum { NZX_LIMBS = 104, NZX_HEADER = 20 };
 typedef struct {
     uint32_t limb[NZX_LIMBS];
@@ -218,8 +219,7 @@ int nzx_decode(nzx_workspace *w, const uint8_t *frame, size_t size,
         }
         pos += length;
     }
-    if (window)
-        for (unsigned i = 0; i < 4096; ++i) w->order[i] = (uint16_t)i;
+    nzx_order_reset(w, window);
     unsigned acc = 0, used = 0;
     for (size_t done = 0; done < output_size;) {
         unsigned shape, high, low, code;
@@ -247,16 +247,7 @@ int nzx_decode(nzx_workspace *w, const uint8_t *frame, size_t size,
             acc >>= width;
             used -= width;
         } else code = 0;
-        unsigned distance = code;
-        if (window) {
-            distance = w->order[code];
-            if (code >= window) {
-                w->order[code] = w->order[window-1];
-                code = window-1;
-            }
-            memmove(w->order+1, w->order, code * sizeof(uint16_t));
-            w->order[0] = (uint16_t)distance;
-        }
+        const unsigned distance = nzx_order_take(w, window, code);
         size_t bytes = 2u * (shape + 1u), back = 2u * (distance + 1u);
         if (back > done || bytes > output_size-done) return 1;
         copy_match(out+done, back, bytes);

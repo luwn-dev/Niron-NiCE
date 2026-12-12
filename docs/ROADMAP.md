@@ -56,3 +56,11 @@ omitting the last frequency. Existing stream modes 0/1 remain accepted;
 old decoders cannot read mode 2. Compare full wire sizes and six decoder
 build profiles, including two bounded-renormalization variants. No public
 format promotion; baseline encoder unchanged.
+
+NZX1 follow-up: same-wire circular-block move-to-front recency experiment.
+Keep baseline memmove and compare block widths 16/32/64 on identical frames;
+the full permutation remains observable through a differential oracle.
+Additional workspace is 4096/B bytes; per transition moves at most one
+partial block and rotates preceding blocks. This is a bounded engineering
+trade-off, not an asserted speed win. See
+[recency experiment](../benchmarks/results/nzx-recency-experiment.md).

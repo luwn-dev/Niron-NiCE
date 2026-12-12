@@ -47,10 +47,21 @@ int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
                uint8_t *output, size_t output_size);
 
 #ifdef NZX_EXPERIMENT
+/* Same-wire recency implementations. 0 retains the original memmove.
+ * Nonzero powers of two select circular blocks, without changing NZX1. */
+#ifndef NZX_RECENCY_BLOCK
+#define NZX_RECENCY_BLOCK 0
+#endif
+#if NZX_RECENCY_BLOCK != 0 && NZX_RECENCY_BLOCK != 16 && NZX_RECENCY_BLOCK != 32 && NZX_RECENCY_BLOCK != 64
+#error NZX_RECENCY_BLOCK must be 0, 16, 32 or 64
+#endif
 /* Separate offline format. Same disjoint-buffer and staging rules as NZR1. */
 typedef struct {
     nzr_workspace tables;
     uint16_t order[4096];
+#if NZX_RECENCY_BLOCK
+    uint8_t heads[4096 / NZX_RECENCY_BLOCK];
+#endif
 } nzx_workspace;
 int nzx_decode(nzx_workspace *workspace, const uint8_t *frame, size_t size,
                uint8_t *output, size_t output_size);

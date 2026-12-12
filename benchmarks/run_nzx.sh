@@ -24,9 +24,18 @@ for p in sorted((root / "archive").rglob("*.nas0")):
         out.extend(data)
 Path(sys.argv[2], "archive.bin").write_bytes(out)
 PY
-"${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -DNZX_EXPERIMENT \
-    -DNZR_COMPACT_TABLES=1 -DNZR_CRC_SLICE4=1 -Iresearch research/nzr_decode.c \
-    benchmarks/nzr_decode_bench.c -lzstd -o "$work/bench"
+for block in 0 16 32 64; do
+    "${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -DNZX_EXPERIMENT \
+        -DNZR_COMPACT_TABLES=1 -DNZR_CRC_SLICE4=1 -DNZX_RECENCY_BLOCK="$block" \
+        -Iresearch research/nzr_decode.c benchmarks/nzr_decode_bench.c \
+        -lzstd -o "$work/bench-$block"
+    if command -v size >/dev/null 2>&1; then
+        "${CC:-cc}" -std=c99 -O3 -DNZX_EXPERIMENT -DNZR_COMPACT_TABLES=1 \
+            -DNZR_CRC_SLICE4=1 -DNZX_RECENCY_BLOCK="$block" -Iresearch \
+            -c research/nzr_decode.c -o "$work/decoder-$block.o"
+        size "$work/decoder-$block.o"
+    fi
+done
 for corpus in genesis sdo archive; do
     raw="$frames/$corpus.bin"
     if [ "$corpus" = archive ]; then raw="$work/archive.bin"; fi
@@ -37,6 +46,10 @@ for corpus in genesis sdo archive; do
         if [ "$mode" = ranked ]; then option=--ranked; fi
         python3 research/nzx.py "$raw" --output "$work/$corpus.nzx" $option
         sha256sum "$raw" "$work/$corpus.nzx"
-        "$work/bench" "$raw" "$work/$corpus.nzx"
+        # Encode once; all decoders receive the exact same frame.
+        for block in 0 16 32 64; do
+            echo "NZX1 $corpus $mode recency_block=$block"
+            "$work/bench-$block" "$raw" "$work/$corpus.nzx"
+        done
     done
 done
