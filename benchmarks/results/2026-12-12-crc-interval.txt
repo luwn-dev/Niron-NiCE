@@ -1,0 +1,78 @@
+text data bss dec hex filename
+   8230	      0	      0	   8230	   2026	/tmp/slice.o
+text data bss dec hex filename
+   6102	      0	      0	   6102	   17d6	/tmp/pclmul.o
+genesis slice plain
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[79170.33,67797.33,79083.80,69395.52,65902.30,66174.12,65727.34,66094.00,78689.45,70164.16,71145.33],"zstd_ns":[34366.72,33339.70,36665.47,33114.98,33486.95,32906.23,33118.75,32713.30,34071.28,36381.30,36001.05]}
+Output 47986 B, NZR1 12378 B 69.40 us, Zstd-3 plus checksum 11538 B 33.49 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+genesis pclmul plain
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[67097.06,69808.47,59110.86,65348.66,59415.06,63439.55,60958.64,63193.09,58377.11,63198.39,66589.11],"zstd_ns":[35548.02,41096.48,34025.42,35049.61,36230.12,32946.92,34030.89,32500.00,33463.80,32589.34,38781.45]}
+Output 47986 B, NZR1 12378 B 63.20 us, Zstd-3 plus checksum 11538 B 34.03 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+genesis slice stages
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[72069.05,73771.61,73563.64,82003.80,74915.03,75138.34,70004.23,74148.27,79863.23,73010.62,68025.48],"zstd_ns":[37477.95,32934.72,35015.19,36864.36,44670.14,32973.05,34519.28,37584.34,36392.72,37647.09,35994.94],"stage_mean_ns":[26.30,9286.69,3034.00,61817.80,30.88]}
+Output 47986 B, NZR1 12378 B 73.77 us, Zstd-3 plus checksum 11538 B 36.39 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+genesis pclmul stages
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[67104.89,104112.84,61352.81,76252.20,65237.70,66676.73,59404.73,65829.06,61293.98,64855.25,59604.25],"zstd_ns":[38390.56,33851.41,38747.50,34235.58,34042.17,36880.02,33908.06,33932.31,34536.50,32613.77,33301.52],"stage_mean_ns":[27.54,969.69,2516.65,64762.65,30.01]}
+Output 47986 B, NZR1 12378 B 65.24 us, Zstd-3 plus checksum 11538 B 34.04 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo slice plain
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[44827.41,42919.08,41541.22,72952.41,46397.56,47183.91,48306.52,47107.69,44775.91,43384.16,41343.27],"zstd_ns":[25138.34,22141.66,23390.39,23747.03,25299.67,23960.48,23841.39,28418.72,24477.66,22755.70,23075.09]}
+Output 28084 B, NZR1 7182 B 44.83 us, Zstd-3 plus checksum 7717 B 23.84 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo pclmul plain
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[41791.75,43338.14,37724.88,54109.61,38246.44,38307.31,40473.38,39291.59,39413.66,44017.44,36197.91],"zstd_ns":[27172.33,24795.78,25158.22,23571.14,24932.25,23767.84,23187.91,22855.70,23821.67,99653.39,23517.94]}
+Output 28084 B, NZR1 7182 B 39.41 us, Zstd-3 plus checksum 7717 B 23.82 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo slice stages
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[46350.47,44200.22,41906.14,43163.03,45187.64,42869.77,92628.64,54671.08,44367.66,45116.11,42380.77],"zstd_ns":[25531.28,22211.91,24861.05,23507.92,24788.28,23451.59,53888.17,22938.33,26703.97,23187.91,25944.08],"stage_mean_ns":[27.46,5650.85,2673.61,40934.35,30.42]}
+Output 28084 B, NZR1 7182 B 44.37 us, Zstd-3 plus checksum 7717 B 24.79 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo pclmul stages
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[42757.89,37695.14,40625.94,41985.17,37565.72,39756.36,43971.59,39542.14,38335.00,39426.50,37242.42],"zstd_ns":[25944.23,23425.92,24585.31,23240.50,24466.70,23908.05,23952.48,23643.12,23185.41,27995.28,22791.86],"stage_mean_ns":[26.88,617.77,2305.96,36889.98,29.23]}
+Output 28084 B, NZR1 7182 B 39.54 us, Zstd-3 plus checksum 7717 B 23.91 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[320415.75,250055.06,249749.44,254318.95,253668.61,263046.11,257181.38,256822.09,294245.73,257970.38,255052.72],"zstd_ns":[35638.44,33627.47,33168.19,38587.72,33450.80,32779.00,37213.64,34795.33,36420.55,34622.72,33018.28]}
+Output 47986 B, NZR1 12378 B 256.82 us, Zstd-3 plus checksum 11538 B 34.62 us
+NZR1 explicit workspace 2560 B, Zstd reused context 95992 B
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[154175.78,187773.98,147646.78,168456.72,148957.66,161767.33,148078.05,147183.42,148558.92,158855.45,165471.62],"zstd_ns":[23634.52,22302.36,23796.02,27365.41,22835.34,22430.05,25617.50,24517.86,23253.62,23849.20,22984.16]}
+Output 28084 B, NZR1 7182 B 154.18 us, Zstd-3 plus checksum 7717 B 23.63 us
+NZR1 explicit workspace 2560 B, Zstd reused context 95992 B
+text data bss dec hex filename
+   8230	      0	      0	   8230	   2026	/tmp/slice.o
+text data bss dec hex filename
+   6102	      0	      0	   6102	   17d6	/tmp/pclmul.o
+genesis slice plain
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[79355.28,76937.89,67639.42,71014.95,67468.55,79272.48,67512.97,72276.08,70876.78,71585.95,68410.11],"zstd_ns":[35479.94,34482.81,37153.55,35852.06,34667.78,38989.42,51785.64,34442.59,40254.45,45099.52,38327.02]}
+Output 47986 B, NZR1 12378 B 71.01 us, Zstd-3 plus checksum 11538 B 37.15 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+genesis pclmul plain
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[67642.72,63058.64,69217.42,60339.89,60288.88,64861.98,58314.66,96577.69,126304.59,62754.28,61220.73],"zstd_ns":[35967.22,35521.72,34346.67,32533.64,33101.22,35586.50,33003.09,45625.94,35691.03,65248.66,34324.30]}
+Output 47986 B, NZR1 12378 B 63.06 us, Zstd-3 plus checksum 11538 B 35.52 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+genesis slice stages
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[96508.67,84508.48,69360.59,84078.00,69811.59,170949.38,149927.39,132399.69,123867.20,339371.55,87799.36],"zstd_ns":[46944.62,41597.55,38347.83,35818.42,44626.78,32489.20,47809.69,73442.89,189959.16,52883.22,55010.80],"stage_mean_ns":[167.88,13623.00,8290.00,102186.68,3440.33]}
+Output 47986 B, NZR1 12378 B 96.51 us, Zstd-3 plus checksum 11538 B 46.94 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+genesis pclmul stages
+{"codec":"NZR1","output_bytes":47986,"wire_bytes":12378,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[62260.27,60664.75,69398.16,64792.03,90392.16,65321.11,59202.86,72778.39,65297.47,79089.73,59366.39],"zstd_ns":[34303.81,32463.08,43545.64,40068.84,57246.48,37927.36,40852.38,35034.11,33264.27,38169.92,32993.88],"stage_mean_ns":[27.31,957.55,2475.36,64526.06,31.09]}
+Output 47986 B, NZR1 12378 B 65.30 us, Zstd-3 plus checksum 11538 B 37.93 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo slice plain
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[55022.22,47359.16,43335.78,45941.27,40741.89,52746.61,45402.62,58215.30,50599.03,52202.98,47964.14],"zstd_ns":[24606.28,25456.62,24638.36,25906.36,24267.97,27004.27,25154.61,26888.30,27607.66,23736.08,24511.30]}
+Output 28084 B, NZR1 7182 B 47.96 us, Zstd-3 plus checksum 7717 B 25.15 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo pclmul plain
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[41789.25,44148.56,42136.95,44272.50,42881.66,47522.22,40559.44,65897.44,40966.12,40297.00,38335.64],"zstd_ns":[23652.50,29497.22,22818.91,23589.75,39416.62,22556.66,23389.92,25797.12,27316.30,26925.69,27176.70]}
+Output 28084 B, NZR1 7182 B 42.14 us, Zstd-3 plus checksum 7717 B 25.80 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo slice stages
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[55949.86,59220.08,42596.72,50623.28,43710.88,48179.78,46075.52,52036.33,45664.27,55256.31,60275.41],"zstd_ns":[37449.77,23371.94,27052.61,32206.59,22444.44,25287.16,26572.52,25990.09,25866.61,37744.91,27666.66],"stage_mean_ns":[28.40,6423.81,2823.98,41249.06,31.35]}
+Output 28084 B, NZR1 7182 B 50.62 us, Zstd-3 plus checksum 7717 B 26.57 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B
+sdo pclmul stages
+{"codec":"NZR1","output_bytes":28084,"wire_bytes":7182,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[44308.48,39667.31,38025.31,48681.45,47305.02,40216.56,40002.50,49969.48,41270.81,42264.02,42419.09],"zstd_ns":[31855.91,22964.59,22742.39,30333.62,22845.67,24745.70,28253.94,27727.22,25308.27,24962.28,22592.95],"stage_mean_ns":[27.88,753.40,2885.51,39373.50,29.56]}
+Output 28084 B, NZR1 7182 B 42.26 us, Zstd-3 plus checksum 7717 B 24.96 us
+NZR1 explicit workspace 81920 B, Zstd reused context 95992 B

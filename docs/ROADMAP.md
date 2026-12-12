@@ -30,3 +30,37 @@ Bounded conditional windows, direct support shortcuts and compile-time mode-rest
 Narrow adaptive output and fused modular sum implemented. [Consumer measurements](../benchmarks/results/2026-12-01-consumers.md). Prioritize independent support kernels, causal transforms, exact measured kernel choice and bounded dictionary primitives; maximum-ratio compression is a separate later research phase. Additional fused computations and real workload comparison remain open.
 
 Independent 16-position support kernels (scan, binary, fixed and SIMD), reversible modular delta and bounded 64-symbol rank/select are implemented as separate primitives. Same-wire adaptive compact/pair/tiled/hybrid reconstruction and measured full-wire selector are implemented. [Matched measurements](../benchmarks/results/2026-12-01-support-profiles.md) show that vector gains are workload-dependent; scalar remains the default. Next: reduce serial extraction/scatter overhead, broaden real-workload and external baselines, measure complete linked size and peak RAM, integrate causal consumers, then investigate higher compression ratios. General instruction superoptimization remains open.
+
+[Product plan and public benchmark contract](PRODUCT.md).
+
+[Native bounded-window rANS experiment](../benchmarks/results/2026-12-11-nzr-native.md).
+
+NZR1 same-wire profile experiment: direct 80-KiB tables versus compact
+25-KiB tables, and bytewise versus slicing-by-four IEEE CRC-32. Four build
+profiles, unchanged default, cross-profile oracle and CRC-valid malformed
+input tests, and matched real-corpus runner. See
+[experiment contract](../benchmarks/results/nzr-profile-experiment.md).
+Performance selection is pending measurements; no stable format change.
+
+NZR1 cost-aware parse experiment: backward shortest-path optimization of
+literal and bounded-match edges using integer per-symbol model costs.
+Re-estimate up to three times and select by actual complete frame length,
+including frequency tables and CRC. Preserve the greedy baseline and split-8
+wire contract; native decoder unchanged. Compare the same four decode profiles
+on both parsers. This is an offline Python research encoder, not an
+allocation-free production encoder or proof of globally minimal wire size.
+
+Compact model experiment: optional NZR1 stream mode 2 encodes support as a
+256-bit bitmap and positive frequencies as canonical 1–2 byte varints,
+omitting the last frequency. Existing stream modes 0/1 remain accepted;
+old decoders cannot read mode 2. Compare full wire sizes and six decoder
+build profiles, including two bounded-renormalization variants. No public
+format promotion; baseline encoder unchanged.
+
+NZX1 follow-up: same-wire circular-block move-to-front recency experiment.
+Keep baseline memmove and compare block widths 16/32/64 on identical frames;
+the full permutation remains observable through a differential oracle.
+Additional workspace is 4096/B bytes; per transition moves at most one
+partial block and rotates preceding blocks. This is a bounded engineering
+trade-off, not an asserted speed win. See
+[recency experiment](../benchmarks/results/nzx-recency-experiment.md).

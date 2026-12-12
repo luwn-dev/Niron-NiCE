@@ -1,0 +1,49 @@
+# NZX1 circular-block recency experiment
+
+Baseline commit [7c4a41b](https://github.com/luwn-dev/Niron-NiCE/commit/7c4a41bf5a2c16b26d91db3a124579c2313c824d)
+and [previous NZX1 measurements](2026-12-12-spill-nzx.md).
+Keep NZX1, NZR1, A0 and A2 wire bytes and checked staging rules unchanged.
+
+The old implementation stores a 4096-entry permutation and moves the prefix
+with memmove for every match. On a miss it swaps the selected outside entry
+with the last active entry first. For large recency indices this moves up
+to 8190 bytes. The new optional build flag NZX_RECENCY_BLOCK=16/32/64 stores
+a circular head per block. The active windows are powers of two; windows
+smaller than a block retain the flat implementation. Outside the active
+window entries remain in their original physical positions.
+
+For a move of index i = b*B+k, each preceding block is rotated by one and
+its previous last element becomes the next block's new first. Only the
+prefix of the final block is shifted, at most B-1 elements; if its entire
+block participates, rotate it too. Inductively the concatenated logical
+sequence equals the flat move-to-front permutation. A miss first writes
+the logical window tail into the outside entry. Code zero is a no-op.
+
+| Block | Additional head bytes | Max full-block rotations | Max partial element moves |
+|---:|---:|---:|---:|
+| 16 | 256 | 256 | 15 |
+| 32 | 128 | 128 | 31 |
+| 64 | 64 | 64 | 63 |
+
+These maxima are separate upper bounds; the final fully covered block
+is counted as a rotation. Actual workspace is reported with sizeof,
+including alignment. The baseline uses 33792 bytes with compact rANS
+tables; caller buffers and stack are separate. No heap is introduced.
+All translation units must use the same build flags.
+
+The test compares every index plus 4096 seeded random transitions for
+each window, checks entire permutations periodically and reruns the full
+NZX1 valid/malformed differential suite across all eight direct/compact
+and block combinations. The benchmark encodes each corpus and mode once,
+then compares the original and the three block widths with identical
+wire bytes, checksums, output materialization and compiler options.
+
+Run python3 tests/test_nzx.py and
+NICE_EXPERIMENTS=true sh benchmarks/run_nzr.sh ../Genesis ../SDO.
+Pinned inputs and methodology are in the previous reports. Retain the
+baseline unless repeated matched measurements establish an advantage.
+Vectorized libc memmove can outperform rotations for small indices;
+measure the distribution of indices and full checked latency. No speed
+claim is made before native results. A separate future experiment can
+compare a sparse rank/select history or smaller bounded window chosen
+by latency as well as size.
