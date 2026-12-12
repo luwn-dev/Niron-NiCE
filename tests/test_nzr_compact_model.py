@@ -38,6 +38,9 @@ def main():
 
         counts = list(map(len, fields))
         data = wrap(encoded, counts)
+        repaired = checksum(bytearray(data[:-4]))
+        assert isinstance(repaired, bytes) and repaired == data
+        verify(repaired, len(plain), plain)
         verify(data, len(plain), plain)
         assert len(data) < len(frame(fields, len(values)))
         for n in (0, 1, 7, 64, 511, 4097):

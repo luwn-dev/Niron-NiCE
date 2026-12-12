@@ -17,6 +17,7 @@ HEADER = 51
 
 
 def checksum(body):
+    body = bytes(body)
     return body + struct.pack("<I", zlib.crc32(body))
 
 
