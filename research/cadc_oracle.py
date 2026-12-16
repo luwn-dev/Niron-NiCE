@@ -8,6 +8,7 @@ This does not change A0/A2/NZR1/NZX1 wire formats.
 """
 import argparse
 from dataclasses import dataclass
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
@@ -64,22 +65,36 @@ class Model:
             self.fields.append({"name": name, "radix": radix, "when": when})
         self.nodes = [Node((), 1)]
         cache = {(): 0}
+        # Each guard has a bit at its target field index. Only equality
+        # outcomes on already assigned fields are needed by future guards.
+        # Histories with identical live outcomes have identical suffixes.
+        checks = [[] for _ in self.fields]
+        for target, field in enumerate(self.fields):
+            if field["when"] is not None:
+                source, value, _ = field["when"]
+                checks[source].append((target, value))
         visits = 0
 
-        def build(index, prefix):
+        @lru_cache(maxsize=None)
+        def build(index, context):
             nonlocal visits
             visits += 1
             if visits > max_prefixes:
-                raise ValueError("offline enumeration budget exceeded")
+                raise ValueError("offline context budget exceeded")
             if index == len(self.fields):
                 return 0
             field = self.fields[index]
             guard = field["when"]
-            allowed = (range(field["radix"]) if guard is None or prefix[guard[0]] != guard[1]
-                       else sorted(guard[2]))
+            allowed = (sorted(guard[2]) if guard is not None and context & (1 << index)
+                       else range(field["radix"]))
+            remaining = context & ~(1 << index)
             edges = []
             for digit in allowed:
-                child = build(index + 1, prefix + (digit,))
+                next_context = remaining
+                for target, value in checks[index]:
+                    if digit == value:
+                        next_context |= 1 << target
+                child = build(index + 1, next_context)
                 if edges and edges[-1].hi + 1 == digit and edges[-1].child == child:
                     prior = edges[-1]
                     edges[-1] = Edge(prior.lo, digit, child, prior.count)
@@ -94,7 +109,9 @@ class Model:
                 self.nodes.append(Node(key, total))
             return cache[key]
 
-        self.root = build(0, ())
+        self.root = build(0, 0)
+        self.contexts = visits
+        build.cache_clear()
         self.count = self.nodes[self.root].count
         self.bits = (self.count - 1).bit_length()
 
@@ -171,7 +188,7 @@ static const {name}_node {name}_nodes[] = {{
 {node_rows}
 }};
 /* No publication on failure. */
-static int {name}_rank(const uint32_t *digits,size_t n,uint64_t *result) {{
+static inline int {name}_rank(const uint32_t *digits,size_t n,uint64_t *result) {{
     if (!digits || !result || n != {macro}_FIELDS) return 1;
     uint32_t node={self.root}u;
     uint64_t rank=0;
@@ -191,7 +208,7 @@ static int {name}_rank(const uint32_t *digits,size_t n,uint64_t *result) {{
     *result=rank;return 0;
 }}
 /* rank < states proves every remaining branch exists, so writes cannot fail. */
-static int {name}_unrank(uint64_t rank,uint32_t *digits,size_t n) {{
+static inline int {name}_unrank(uint64_t rank,uint32_t *digits,size_t n) {{
     if (!digits || n<{macro}_FIELDS || rank>={macro}_STATES) return 1;
     uint32_t node={self.root}u;
     for(size_t i=0;i<{macro}_FIELDS;++i) {{
@@ -208,7 +225,7 @@ static int {name}_unrank(uint64_t rank,uint32_t *digits,size_t n) {{
     }}
     return 0;
 }}
-static int {name}_encode(const uint32_t *digits,size_t n,
+static inline int {name}_encode(const uint32_t *digits,size_t n,
                          uint8_t *wire,size_t capacity) {{
     const size_t bytes={macro}_BYTES;
     if ((bytes && !wire) || capacity<bytes) return 1;
@@ -217,7 +234,7 @@ static int {name}_encode(const uint32_t *digits,size_t n,
     for(size_t i=0;i<bytes;++i) wire[i]=(uint8_t)(rank>>(8u*i));
     return 0;
 }}
-static int {name}_decode(const uint8_t *wire,size_t length,
+static inline int {name}_decode(const uint8_t *wire,size_t length,
                          uint32_t *digits,size_t capacity) {{
     const size_t bytes={macro}_BYTES;
     if ((bytes && !wire) || length!=bytes ||
@@ -225,6 +242,113 @@ static int {name}_decode(const uint8_t *wire,size_t length,
     uint64_t rank=0;
     for(size_t i=0;i<bytes;++i) rank|=(uint64_t)wire[i]<<(8u*i);
     return {name}_unrank(rank,digits,capacity);
+}}
+
+/* Raw packed batches: concatenated LSB-first ranks, zero tail padding.
+ * Record count and schema are external. Disjoint caller-owned buffers.
+ * Sizes are proven before bit-offset or record-index arithmetic. */
+static inline int {name}_batch_size(size_t count,size_t *result) {{
+    const size_t width={macro}_BITS;
+    if (!result || (width && count>SIZE_MAX/(width ? width : 1u))) return 1;
+    const size_t bits=count*width;
+    *result=bits/8u+(bits%8u!=0u);
+    return 0;
+}}
+static inline uint64_t {name}_batch_rank(const uint8_t *wire,size_t offset) {{
+    uint64_t rank=0;
+    for(size_t done=0,width={macro}_BITS;done<width;) {{
+        const unsigned shift=(unsigned)(offset%8u);
+        unsigned take=8u-shift;
+        if(take>{macro}_BITS-done) take=(unsigned)({macro}_BITS-done);
+        const unsigned mask=(1u<<take)-1u;
+        rank|=(uint64_t)((wire[offset/8u]>>shift)&mask)<<done;
+        done+=take;offset+=take;
+    }}
+    return rank;
+}}
+static inline void {name}_batch_put(uint8_t *wire,size_t offset,uint64_t rank) {{
+    for(size_t done=0,width={macro}_BITS;done<width;) {{
+        const unsigned shift=(unsigned)(offset%8u);
+        unsigned take=8u-shift;
+        if(take>{macro}_BITS-done) take=(unsigned)({macro}_BITS-done);
+        const unsigned mask=(1u<<take)-1u;
+        wire[offset/8u]|=(uint8_t)(((unsigned)(rank>>done)&mask)<<shift);
+        done+=take;offset+=take;
+    }}
+}}
+static inline int {name}_batch_layout(const uint8_t *wire,size_t length,size_t count) {{
+    size_t bytes;
+    if ({name}_batch_size(count,&bytes) || length!=bytes || (bytes && !wire)) return 1;
+    const size_t tail=(count*{macro}_BITS)%8u;
+    if(tail && (wire[bytes-1u]>>tail)) return 1;
+    return 0;
+}}
+static inline int {name}_batch_check(const uint8_t *wire,size_t length,size_t count) {{
+    if ({name}_batch_layout(wire,length,count)) return 1;
+    for(size_t i=0;i<count && {macro}_BITS!=0u;++i)
+        if({name}_batch_rank(wire,i*{macro}_BITS)>={macro}_STATES) return 1;
+    return 0;
+}}
+static inline int {name}_batch_encode(const uint32_t *digits,size_t digits_count,
+                                     size_t count,uint8_t *wire,size_t capacity) {{
+    size_t bytes;
+    if(count>SIZE_MAX/{macro}_FIELDS || digits_count!=count*{macro}_FIELDS ||
+       (digits_count && !digits) || {name}_batch_size(count,&bytes) ||
+       capacity<bytes || (bytes && !wire)) return 1;
+    uint64_t rank;
+    for(size_t i=0;i<count;++i)
+        if({name}_rank(digits+i*{macro}_FIELDS,{macro}_FIELDS,&rank)) return 1;
+    for(size_t i=0;i<bytes;++i) wire[i]=0;
+    for(size_t i=0;i<count && {macro}_BITS!=0u;++i) {{
+        (void){name}_rank(digits+i*{macro}_FIELDS,{macro}_FIELDS,&rank);
+        {name}_batch_put(wire,i*{macro}_BITS,rank);
+    }}
+    return 0;
+}}
+static inline int {name}_batch_decode(const uint8_t *wire,size_t length,size_t count,
+                                     uint32_t *digits,size_t capacity) {{
+    if(count>SIZE_MAX/{macro}_FIELDS || capacity<count*{macro}_FIELDS ||
+       (count && !digits) || {name}_batch_check(wire,length,count)) return 1;
+    for(size_t i=0;i<count;++i)
+        (void){name}_unrank({name}_batch_rank(wire,i*{macro}_BITS),
+                           digits+i*{macro}_FIELDS,{macro}_FIELDS);
+    return 0;
+}}
+/* Select only the requested digit. The checked caller already proved rank
+ * is legal; no subsequent suffix fields need to be traversed or stored. */
+static inline uint32_t {name}_field_at_rank(uint64_t rank,size_t field) {{
+    uint32_t node={self.root}u;
+    for(size_t i=0;i<=field;++i) {{
+        const {name}_node s={name}_nodes[node];
+        for(size_t j=0;j<s.size;++j) {{
+            const {name}_edge e={name}_edges[s.start+j];
+            const uint64_t span=(uint64_t)(e.hi-e.lo+1u)*e.count;
+            if(rank>=span) rank-=span;
+            else {{
+                if(i==field) return e.lo+(uint32_t)(rank/e.count);
+                rank%=e.count;node=e.child;break;
+            }}
+        }}
+    }}
+    return 0; /* unreachable for validated rank and field */
+}}
+/* Checked Direct count: publication only after all ranks and padding pass.
+ * It visits only selected prefixes, never materializes a record array. */
+static inline int {name}_count_equal(const uint8_t *wire,size_t length,size_t count,
+                                    size_t field,uint32_t value,size_t *result) {{
+    if(!result || field>={macro}_FIELDS || {name}_batch_layout(wire,length,count)) return 1;
+    size_t matches=0;
+    if({macro}_BITS==0u) {{
+        matches={name}_field_at_rank(0,field)==value ? count : 0u;
+    }} else {{
+        for(size_t i=0;i<count;++i) {{
+            const uint64_t rank={name}_batch_rank(wire,i*{macro}_BITS);
+            if(rank>={macro}_STATES) return 1;
+            matches+=({name}_field_at_rank(rank,field)==value);
+        }}
+    }}
+    *result=matches;
+    return 0;
 }}
 #endif
 '''
@@ -241,3 +365,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

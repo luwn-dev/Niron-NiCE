@@ -182,7 +182,10 @@ retain a benchmark and note rather than removing other deployment options.
 - [ ] Implement tested small-window same-wire path or a better profile
       only if microbench and full checks support it.
 - [ ] Add actual independent netcode corpus with documented provenance.
-- [ ] Implement tiny conditional cardinality oracle and schema declaration.
-- [ ] Implement first checked Direct consumer with an end-to-end baseline.
+- [x] Implement tiny conditional cardinality oracle and schema declaration (research v0/v1).
+- [x] Implement first checked Direct consumer with an internal decode+compute baseline (raw batch; external framing and tuned competitor pending).
 - [ ] Measure and report both gains and losses; no universal or novelty
       claim without independent prior-art survey and ablation.
+
+
+CADC v1 implementation and measured raw batch / Direct results: [prototype report](../benchmarks/results/cadc-prototype.md). The live equality-context compiler and Direct count are experimental; no stable wire format or general performance claim.
