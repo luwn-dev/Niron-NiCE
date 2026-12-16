@@ -39,7 +39,8 @@ int main(void){
                 buf[0]=1;w=1;
                 for(size_t i=0;i<n;){
                     size_t k=n-i<128?n-i:128;
-                    buf[w++]=(uint8_t)mode;w+=wide_a_emit_block(v+i*F,k,mode,buf+w);i+=k;
+                    size_t payload=mode==3?wide_a_conditional_size(v+i*F,k):0;
+                    buf[w++]=(uint8_t)mode;w+=wide_a_emit_block(v+i*F,k,mode,payload,buf+w);i+=k;
                 }
             }
             size_t w2=0;
@@ -48,7 +49,8 @@ int main(void){
                 other[0]=1;w2=1;
                 for(size_t i=0;i<n;){
                     size_t k=n-i<128?n-i:128;
-                    other[w2++]=(uint8_t)mode;w2+=tiled_a_emit_block(v+i*F,k,mode,other+w2);i+=k;
+                    size_t payload=mode==3?tiled_a_conditional_size(v+i*F,k):0;
+                    other[w2++]=(uint8_t)mode;w2+=tiled_a_emit_block(v+i*F,k,mode,payload,other+w2);i+=k;
                 }
             }
             CHECK(w==w2&&!memcmp(buf,other,w));

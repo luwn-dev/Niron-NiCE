@@ -151,9 +151,12 @@ static int get_payload(const uint8_t *src,size_t len,size_t n,unsigned mode,
         uint32_t acc=0;
         unsigned bits=0;
         for (size_t i=0;i<n;++i) {
-            if (!bits) { if (pos==len) return 2; acc=src[pos++]; bits=8; }
+            /* A record needs 9 or 14 bits and at most seven are buffered. */
+            if (pos==len) return 2;
+            acc|=(uint32_t)src[pos++]<<bits;
+            bits+=8;
             unsigned w=(acc&1) ? 14u : 9u;
-            while (bits<w) {
+            if (bits<w) {
                 if (pos==len) return 2;
                 acc|=(uint32_t)src[pos++]<<bits; bits+=8;
             }

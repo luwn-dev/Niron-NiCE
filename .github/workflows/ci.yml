@@ -29,6 +29,12 @@ jobs:
           /tmp/wire-oracle-neon
           cc -std=c99 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude tests/test_kernels.c -o /tmp/kernel-neon
           /tmp/kernel-neon
+      - run: cmake --install build --prefix dist --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: niron-nice-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
   compatibility:
     runs-on: ubuntu-24.04
     steps:
@@ -149,6 +155,7 @@ jobs:
           set -o pipefail
           python3 benchmarks/adaptive_resources.py | tee resources.txt
           python3 benchmarks/conditional_window_bench.py | tee window.txt
+          python3 benchmarks/adaptive_encoder_bench.py | tee encoder.txt
           python3 benchmarks/consumer_bench.py | tee consumers.txt
           if grep -qw avx2 /proc/cpuinfo; then
             python3 benchmarks/support_profiles.py --avx2 --json support.json | tee support.txt
@@ -177,6 +184,7 @@ jobs:
             external.txt
             resources.txt
             window.txt
+            encoder.txt
             consumers.txt
             support.txt
             support.json

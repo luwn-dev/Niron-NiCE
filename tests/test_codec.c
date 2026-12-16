@@ -42,6 +42,27 @@ int main(void) {
     CHECK(niron_nice_encode(out,4,16,frame,sizeof frame,&w)==0 && w==sizeof known && !memcmp(known,frame,w));
     known[13]=1; CHECK(niron_nice_validate(known,sizeof known,&w)==2); known[13]=0;
     known[15]=0xff; known[16]=0xff; CHECK(niron_nice_validate(known,sizeof known,&w)==2);
+    for (unsigned offset=0;offset<8;++offset) {
+        /* Nine-bit records advance the starting bit by one. */
+        size_t count=(size_t)offset+1,length=0;
+        memset(input,0,2*count);
+        input[2*offset]=255;
+        input[2*offset+1]=20;
+        CHECK(niron_nice_encode(input,2*count,4,frame,sizeof frame,&length)==0);
+        CHECK(niron_nice_decode(frame,length,out,sizeof out,&w)==0);
+        CHECK(w==2*count && !memcmp(input,out,w));
+        for (size_t end=9;end<length;++end) {
+            out[0]=0xa5;
+            w=123;
+            CHECK(niron_nice_decode(frame,end,out,sizeof out,&w)==2 && w==123 && out[0]==0xa5);
+        }
+        if ((9u*offset+14u)%8u) {
+            frame[length-1]|=0x80u;
+            out[0]=0xa5;
+            w=123;
+            CHECK(niron_nice_decode(frame,length,out,sizeof out,&w)==2 && w==123 && out[0]==0xa5);
+        }
+    }
     for(size_t n=0;n<300;++n) {
         for(size_t i=0;i<n;++i) { input[2*i]=(uint8_t)random32(); input[2*i+1]=(uint8_t)(random32()%21); }
         for(unsigned m=1;m<=31;++m) check(n,m);
