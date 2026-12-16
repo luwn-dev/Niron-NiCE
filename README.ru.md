@@ -14,20 +14,6 @@ ctest --test-dir build -C Release --output-on-failure
 
 Можно включить src/niron_nice.c непосредственно в C99-проект. WASM: `sh scripts/build-wasm.sh`, тест: `node tests/test_wasm.mjs`.
 
-Сборка также создаёт `niron-nice` (`niron-nice.exe` для Windows). Установите командой `cmake --install build --prefix dist --config Release` или скачайте архив для своей платформы из успешного [запуска CI](https://github.com/luwn-dev/Niron-NiCE/actions/workflows/ci.yml). Двоичный файл находится в `bin/`. Добавьте этот каталог в PATH или запустите команды из него (в Windows используйте командную строку cmd):
-
-```sh
-niron-nice pack < records.bin > records.nice
-niron-nice verify < records.nice
-niron-nice unpack < records.nice > restored.bin
-```
-
-`records.bin` состоит из двухбайтовых пар `[значение, ранг]` с рангами 0–20. CLI обрабатывает любое число записей ограниченными порциями и проверяет CRC-32 каждого кадра. [Описание экспериментального формата](docs/FORMAT.md#cli-stream-version-1) задаёт правила чтения и обработки ошибок.
-
-Для пробы на исходнике Genesis сначала выполните `python examples/nas0_records.py encode путь/к/source.nas0 > records.bin`. Команда `decode restored.bin` того же скрипта восстановит канонические токены NAS0. Пример сохраняет результат сборки и нормализует пробелы и комментарии.
-
-[Замеры кодировщика и корпуса Genesis](benchmarks/results/2026-12-11-alpha-cli-encoder.md) содержат сравнение времени прежнего и нового кодировщиков и размеры CLI, LZ4 и Zstd на канонических исходниках NAS0.
-
 [API](include/niron_nice.h) · [Формат](docs/FORMAT.md) · [План](docs/ROADMAP.md) · [Эталонные реализации](reference/genesis/README.md).
 
 B5 использует обратный множитель с точной коррекцией. Обобщённое смешанное основание, SIMD, генератор схем и версионированный публичный контейнер — следующие этапы. Имя пакета-кандидата niron-nice, префикс C API niron_nice_. Расширение .nice предварительное; не заявляется регистрация товарного знака или MIME-типа.
@@ -53,3 +39,7 @@ B5 использует обратный множитель с точной ко
 Адаптивный генератор `--consumer u8|u16|u32|u64|sum` специализирует выход без изменения потока. [Сравнительные измерения](benchmarks/results/2026-12-01-consumers.md).
 
 [Независимые SIMD-ядра восстановления масок, обратимая причинная дельта и ограниченный словарь символов](docs/CAUSAL_KERNELS.md) проверяются отдельно. `--support-profile scalar|compact|pair|tiled|hybrid` меняет реализацию, но не поток. [Планировщик по измерениям полного декодирования](generator/select_adaptive_support.py) учитывает ограничения времени и размера объектов. [Результаты](benchmarks/results/2026-12-01-support-profiles.md) включают проигрышные случаи. По умолчанию используется scalar.
+
+## Связь с Niron SDO
+
+NiCE остаётся независимым кодеком со своими wire-контрактами, ограниченными буферами и отсутствием динамических аллокаций. [Дорожная карта SDO](https://github.com/luwn-dev/Niron-SDO/blob/main/docs/DEVELOPMENT_ROADMAP.md) рассматривает измеренные профили кодирования для будущих ограниченных сетевых каналов и replay. Интеграция, причинные гарантии и формат доказательств пока не заявляются. Сохранять проверяемые декодеры, версии форматов и буферы вызывающей стороны; каноничность не является аутентификацией.
