@@ -70,8 +70,10 @@ trade-off, not an asserted speed win. See
 - [ ] R11: profile NZX1 recency-index/phrase distributions, isolate recency,
   entropy pull, CRC and copy. Compare bounded-window same-wire fast path to
   baseline, including losing cases.
-- [ ] R12: prove conditional finite-state cardinality ranking, create
-  Python exhaustive oracle and invalid-schema test suite.
+- [x] R12 (finite prototype): exact conditional-cardinality DAG counting,
+  Python exhaustive oracle, guarded schema validation and generated checked
+  scalar C99 rank/unrank; broader SDO graph integration remains open.
+  See [CADC prototype](../benchmarks/results/cadc-prototype.md).
 - [ ] R13: create a minimal CADC schema-to-C99 research pipeline and a
   target-independent graph optimizer, retaining scalar proof/reference.
 - [ ] R14: implement checked Direct fused consumers with no materialized

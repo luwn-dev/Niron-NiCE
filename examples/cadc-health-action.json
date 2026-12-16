@@ -1,0 +1,7 @@
+{
+  "fields": [
+    {"name": "health", "radix": 4},
+    {"name": "action", "radix": 21,
+     "when": {"field": "health", "eq": 0, "allowed": [0]}}
+  ]
+}
