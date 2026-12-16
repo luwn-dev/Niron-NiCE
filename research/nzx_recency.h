@@ -81,27 +81,25 @@ static unsigned nzx_order_take(nzx_workspace *w, unsigned window, unsigned code)
     if (code <= NZX_RECENCY_SMALL) {
         /* Same logical move as memmove(order+1, order, code*2).
          * Stores run from high indexes to low, preserving source values. */
-        switch (code) {
+        /* Fixed-address, descending copies: no implicit switch fallthrough. */
 #if NZX_RECENCY_SMALL == 16
-            case 16: w->order[16] = w->order[15]; /* fall through */
-            case 15: w->order[15] = w->order[14]; /* fall through */
-            case 14: w->order[14] = w->order[13]; /* fall through */
-            case 13: w->order[13] = w->order[12]; /* fall through */
-            case 12: w->order[12] = w->order[11]; /* fall through */
-            case 11: w->order[11] = w->order[10]; /* fall through */
-            case 10: w->order[10] = w->order[9]; /* fall through */
-            case  9: w->order[9] = w->order[8]; /* fall through */
+        if (code >= 16u) w->order[16] = w->order[15];
+        if (code >= 15u) w->order[15] = w->order[14];
+        if (code >= 14u) w->order[14] = w->order[13];
+        if (code >= 13u) w->order[13] = w->order[12];
+        if (code >= 12u) w->order[12] = w->order[11];
+        if (code >= 11u) w->order[11] = w->order[10];
+        if (code >= 10u) w->order[10] = w->order[9];
+        if (code >= 9u) w->order[9] = w->order[8];
 #endif
-            case  8: w->order[8] = w->order[7]; /* fall through */
-            case  7: w->order[7] = w->order[6]; /* fall through */
-            case  6: w->order[6] = w->order[5]; /* fall through */
-            case  5: w->order[5] = w->order[4]; /* fall through */
-            case  4: w->order[4] = w->order[3]; /* fall through */
-            case  3: w->order[3] = w->order[2]; /* fall through */
-            case  2: w->order[2] = w->order[1]; /* fall through */
-            case  1: w->order[1] = w->order[0]; break;
-            default: break;
-        }
+        if (code >= 8u) w->order[8] = w->order[7];
+        if (code >= 7u) w->order[7] = w->order[6];
+        if (code >= 6u) w->order[6] = w->order[5];
+        if (code >= 5u) w->order[5] = w->order[4];
+        if (code >= 4u) w->order[4] = w->order[3];
+        if (code >= 3u) w->order[3] = w->order[2];
+        if (code >= 2u) w->order[2] = w->order[1];
+        if (code >= 1u) w->order[1] = w->order[0];
         w->order[0] = (uint16_t)selected;
         return selected;
     }
