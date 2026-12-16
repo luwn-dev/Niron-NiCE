@@ -86,3 +86,10 @@ trade-off, not an asserted speed win. See
 
 See [SDO research architecture](SDO_RESEARCH.md) for proof obligations,
 negative results, profile definitions and acceptance gates.
+
+NZX1 second same-wire experiment: optional NZX_RECENCY_SMALL=8/16
+direct constant-offset stores for small move-to-front indexes, libc
+memmove otherwise. No changes to frame or decoder API. Explicitly
+compare checked end-to-end performance with the default and the losing
+circular-block variants on identical corpora and record microbranch
+effects and code-size costs. Never enable globally from synthetic data.

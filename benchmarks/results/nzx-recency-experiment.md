@@ -73,3 +73,22 @@ The additional address arithmetic and full-block rotation overhead can
 overcome fewer moved elements. Keep B=0 by default. Retain the alternate
 profiles for future target-specific offline evaluation rather than deleting
 them. The winner must be validated on dedicated and held-out workloads.
+
+## Small-index fast path candidate
+
+Flag `NZX_RECENCY_SMALL=8` or `16`, default 0. For a selected
+recency index at most this threshold, perform high-to-low fixed
+register-address assignments directly. Larger indexes retain the
+existing libc memmove, and non-active-window semantics are identical.
+This is a compiler-controlled code/branch vs call/short-copy tradeoff;
+it may be slower if the switch branch outweighs libc setup. The original
+flat and circular-block profiles are still present. A build-time error
+rejects combining the new short-index profile with circular-block
+recency, so no untested mixed state machine can enter production.
+
+CI runs the independent 4096-index plus 4096-random-step per-window
+full-permutation oracle for both new candidates, and the complete
+NZX1 valid/invalid interop suite. All same-wire variants decode one
+shared frame per corpus and mode. Benchmarks report full checked timing,
+workspace and compiled object size, not an isolated branch-only
+microbenchmark. No speed claim until runs complete.

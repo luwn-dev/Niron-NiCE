@@ -76,6 +76,36 @@ static unsigned nzx_order_take(nzx_workspace *w, unsigned window, unsigned code)
         return selected;
     }
 #endif
+
+#if NZX_RECENCY_SMALL
+    if (code <= NZX_RECENCY_SMALL) {
+        /* Same logical move as memmove(order+1, order, code*2).
+         * Stores run from high indexes to low, preserving source values. */
+        switch (code) {
+#if NZX_RECENCY_SMALL == 16
+            case 16: w->order[16] = w->order[15]; /* fall through */
+            case 15: w->order[15] = w->order[14]; /* fall through */
+            case 14: w->order[14] = w->order[13]; /* fall through */
+            case 13: w->order[13] = w->order[12]; /* fall through */
+            case 12: w->order[12] = w->order[11]; /* fall through */
+            case 11: w->order[11] = w->order[10]; /* fall through */
+            case 10: w->order[10] = w->order[9]; /* fall through */
+            case  9: w->order[9] = w->order[8]; /* fall through */
+#endif
+            case  8: w->order[8] = w->order[7]; /* fall through */
+            case  7: w->order[7] = w->order[6]; /* fall through */
+            case  6: w->order[6] = w->order[5]; /* fall through */
+            case  5: w->order[5] = w->order[4]; /* fall through */
+            case  4: w->order[4] = w->order[3]; /* fall through */
+            case  3: w->order[3] = w->order[2]; /* fall through */
+            case  2: w->order[2] = w->order[1]; /* fall through */
+            case  1: w->order[1] = w->order[0]; break;
+            default: break;
+        }
+        w->order[0] = (uint16_t)selected;
+        return selected;
+    }
+#endif
     memmove(w->order + 1, w->order, code * sizeof(uint16_t));
     w->order[0] = (uint16_t)selected;
     return selected;

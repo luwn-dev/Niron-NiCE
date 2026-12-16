@@ -55,6 +55,17 @@ int nzr_decode(nzr_workspace *workspace, const uint8_t *frame, size_t size,
 #if NZX_RECENCY_BLOCK != 0 && NZX_RECENCY_BLOCK != 16 && NZX_RECENCY_BLOCK != 32 && NZX_RECENCY_BLOCK != 64
 #error NZX_RECENCY_BLOCK must be 0, 16, 32 or 64
 #endif
+/* Same-wire, optional fixed short prefix move; zero is the default.
+ * Compiles to direct constant-offset stores when code <= threshold. */
+#ifndef NZX_RECENCY_SMALL
+#define NZX_RECENCY_SMALL 0
+#endif
+#if NZX_RECENCY_SMALL != 0 && NZX_RECENCY_SMALL != 8 && NZX_RECENCY_SMALL != 16
+#error NZX_RECENCY_SMALL must be 0, 8 or 16
+#endif
+#if NZX_RECENCY_SMALL && NZX_RECENCY_BLOCK
+#error Select either a small-index fast path or circular-block profile
+#endif
 /* Separate offline format. Same disjoint-buffer and staging rules as NZR1. */
 typedef struct {
     nzr_workspace tables;

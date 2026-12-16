@@ -24,16 +24,22 @@ for p in sorted((root / "archive").rglob("*.nas0")):
         out.extend(data)
 Path(sys.argv[2], "archive.bin").write_bytes(out)
 PY
-for block in 0 16 32 64; do
+for profile in base block16 block32 block64 small8 small16; do
+    block=0
+    small=0
+    case "$profile" in
+      block*) block=${profile#block} ;;
+      small*) small=${profile#small} ;;
+    esac
     "${CC:-cc}" -std=c99 -O3 -Wall -Wextra -Wpedantic -Werror -DNZX_EXPERIMENT \
-        -DNZR_COMPACT_TABLES=1 -DNZR_CRC_SLICE4=1 -DNZX_RECENCY_BLOCK="$block" \
+        -DNZR_COMPACT_TABLES=1 -DNZR_CRC_SLICE4=1 -DNZX_RECENCY_BLOCK="$block" -DNZX_RECENCY_SMALL="$small" \
         -Iresearch research/nzr_decode.c benchmarks/nzr_decode_bench.c \
-        -lzstd -o "$work/bench-$block"
+        -lzstd -o "$work/bench-$profile"
     if command -v size >/dev/null 2>&1; then
         "${CC:-cc}" -std=c99 -O3 -DNZX_EXPERIMENT -DNZR_COMPACT_TABLES=1 \
-            -DNZR_CRC_SLICE4=1 -DNZX_RECENCY_BLOCK="$block" -Iresearch \
-            -c research/nzr_decode.c -o "$work/decoder-$block.o"
-        size "$work/decoder-$block.o"
+            -DNZR_CRC_SLICE4=1 -DNZX_RECENCY_BLOCK="$block" -DNZX_RECENCY_SMALL="$small" -Iresearch \
+            -c research/nzr_decode.c -o "$work/decoder-$profile.o"
+        size "$work/decoder-$profile.o"
     fi
 done
 for corpus in genesis sdo archive; do
@@ -47,9 +53,9 @@ for corpus in genesis sdo archive; do
         python3 research/nzx.py "$raw" --output "$work/$corpus.nzx" $option
         sha256sum "$raw" "$work/$corpus.nzx"
         # Encode once; all decoders receive the exact same frame.
-        for block in 0 16 32 64; do
-            echo "NZX1 $corpus $mode recency_block=$block"
-            "$work/bench-$block" "$raw" "$work/$corpus.nzx"
+        for profile in base block16 block32 block64 small8 small16; do
+            echo "NZX1 $corpus $mode recency_profile=$profile"
+            "$work/bench-$profile" "$raw" "$work/$corpus.nzx"
         done
     done
 done

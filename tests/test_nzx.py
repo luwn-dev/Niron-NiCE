@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "research"))
 import nzx
 
 
-def build(path, compact, block=0):
+def build(path, compact, block=0, small=0):
     wrapper = path / "check.c"
     wrapper.write_text('''#include "nzr_decode.h"
 #include "nzx_recency.h"
@@ -29,11 +29,11 @@ int check(const uint8_t *p, size_t n, uint8_t *o, size_t m) {
     return nzx_decode(&w, p, n, o, m);
 }
 ''')
-    target = path / f"nzx{compact}-{block}.so"
+    target = path / f"nzx{compact}-{block}-{small}.so"
     subprocess.run(shlex.split(os.environ.get("CC", "cc")) + [
         "-std=c99", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
         "-DNZX_EXPERIMENT", f"-DNZR_COMPACT_TABLES={compact}",
-        f"-DNZX_RECENCY_BLOCK={block}",
+        f"-DNZX_RECENCY_BLOCK={block}", f"-DNZX_RECENCY_SMALL={small}",
         f"-DNZR_BOUNDED_RENORM={compact}", f"-DNZR_CRC_SLICE4={compact}",
         "-fPIC", "-shared", "-I", ROOT / "research", ROOT / "research/nzr_decode.c",
         wrapper, "-o", target], check=True)
@@ -62,8 +62,9 @@ def main():
         assert nzx.permute(mapped, window, True) == codes
         assert nzx.unbucket(*nzx.buckets(mapped)) == mapped
     with tempfile.TemporaryDirectory() as tmp:
-        libs = [build(Path(tmp), i, b) for i in range(2)
-                for b in (0, 16, 32, 64)]
+        libs = ([build(Path(tmp), i, b) for i in range(2)
+                 for b in (0, 16, 32, 64)] +
+                [build(Path(tmp), 1, 0, s) for s in (8, 16)])
 
         # Direct state-machine oracle: every index plus random hits/misses,
         # all windows, repeatedly rotated blocks and full permutation checks.
