@@ -47,3 +47,29 @@ measure the distribution of indices and full checked latency. No speed
 claim is made before native results. A separate future experiment can
 compare a sparse rank/select history or smaller bounded window chosen
 by latency as well as size.
+
+## CI measurements — circular-block path is not a default winner
+
+[Successful cross-platform CI run 48975572946](https://github.com/luwn-dev/Niron-NiCE/actions/runs/48975572946)
+compiled all configurations and exercised valid/malformed NZX1 frames.
+Representative end-to-end checked medians, in microseconds on hosted runners
+(compiler and CPU may differ between runs):
+
+| ARM64, NZX1 Fast | B=0 flat | B=16 | B=32 | B=64 |
+|---|---:|---:|---:|---:|
+| Genesis | 209.98 | 272.47 | 227.06 | 207.94 |
+| SDO | 124.41 | 162.83 | 133.54 | 125.96 |
+| Archive | 63.36 | 77.07 | 65.45 | 61.97 |
+
+| x86-64, NZX1 Fast | B=0 flat | B=16 | B=32 | B=64 |
+|---|---:|---:|---:|---:|
+| Genesis | 197.41 | 490.23 | 345.01 | 264.66 |
+| SDO | 108.77 | 295.19 | 209.07 | 152.32 |
+| Archive | 48.06 | 119.95 | 86.51 | 62.87 |
+
+These single hosted-run medians are exploratory. Some B=64 ARM64 cases
+are slightly quicker but not enough to claim a stable advantage.
+The additional address arithmetic and full-block rotation overhead can
+overcome fewer moved elements. Keep B=0 by default. Retain the alternate
+profiles for future target-specific offline evaluation rather than deleting
+them. The winner must be validated on dedicated and held-out workloads.

@@ -78,3 +78,14 @@ Pareto frontier. Never trade away an existing supported use case silently.
   correctness, cross-platform interoperability, performance and integration
   gates have evidence. Improve the maximum-ratio profile after the latency
   baseline, independently of the compact embedded profile.
+
+## SDO-aware six-profile architecture (research extension)
+
+[Research architecture and implementation gates](SDO_RESEARCH.md) specify
+Tiny/Fast/Dense/Balanced/Direct/Archive, conditional cardinality,
+Cardinality-Aware Dataflow Compiler (CADC) and verified Direct consumers.
+These are goals and experiments, not existing general-purpose implementations.
+Maintain the existing core SDO and Genesis constraints, preserve all
+verified wire contracts, and distinguish mathematical minima from real
+frame bytes and end-to-end useful-result latency. The research plan also
+records the circular recency losing cases and prioritizes measured bottlenecks.

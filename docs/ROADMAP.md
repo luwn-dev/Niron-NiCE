@@ -64,3 +64,25 @@ Additional workspace is 4096/B bytes; per transition moves at most one
 partial block and rotates preceding blocks. This is a bounded engineering
 trade-off, not an asserted speed win. See
 [recency experiment](../benchmarks/results/nzx-recency-experiment.md).
+
+## SDO-aware longer-term research, after NZX1 fast-path profiling
+
+- [ ] R11: profile NZX1 recency-index/phrase distributions, isolate recency,
+  entropy pull, CRC and copy. Compare bounded-window same-wire fast path to
+  baseline, including losing cases.
+- [ ] R12: prove conditional finite-state cardinality ranking, create
+  Python exhaustive oracle and invalid-schema test suite.
+- [ ] R13: create a minimal CADC schema-to-C99 research pipeline and a
+  target-independent graph optimizer, retaining scalar proof/reference.
+- [ ] R14: implement checked Direct fused consumers with no materialized
+  array where possible; distinguish fusion from true computation on codes.
+- [ ] R15: measure interleaved rANS/ISA profiles on complete checked frames;
+  introduce a distinct wire submode when format requires it.
+- [ ] R16: retain all six Tiny/Fast/Dense/Balanced/Direct/Archive objectives,
+  compose compatible modes under explicit resource budgets and select only
+  measured Pareto winners.
+- [ ] R17: measure true linked deployment size and peak RAM/stack, expand
+  64-player/60Hz and 1000-entity netcode suites, then public DX and stable v1.
+
+See [SDO research architecture](SDO_RESEARCH.md) for proof obligations,
+negative results, profile definitions and acceptance gates.
