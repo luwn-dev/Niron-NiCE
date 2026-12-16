@@ -1,0 +1,100 @@
+lanes=1 C bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 2.779 3.542 1.401 3.615 3.543
+0000000000006040 00000000000001fa T sp_decode
+0000000000006240 000000000000018e T sp_encode
+0000000000001a20 0000000000004436 T sp_parallel
+00000000000063d0 0000000000000016 T sp_sum
+lanes=1 ASM bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 2.882 3.546 1.713 3.684 3.513
+0000000000005630 00000000000001aa T sp_decode
+00000000000057e0 000000000000016e T sp_encode
+0000000000001a20 0000000000003a76 T sp_parallel
+0000000000005950 0000000000000016 T sp_sum
+lanes=2 C bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 3.082 3.765 3.019 3.941 3.716
+0000000000006f80 00000000000001fa T sp_decode
+0000000000007180 000000000000018e T sp_encode
+0000000000001a20 0000000000005376 T sp_parallel
+0000000000007310 0000000000000016 T sp_sum
+lanes=2 ASM bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 4.688 5.418 3.324 5.817 5.228
+0000000000005c10 00000000000001aa T sp_decode
+0000000000005dc0 000000000000018e T sp_encode
+0000000000001a20 0000000000004056 T sp_parallel
+0000000000005f50 0000000000000016 T sp_sum
+lanes=4 C bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 3.544 4.256 4.956 4.552 4.116
+0000000000007c40 00000000000001fa T sp_decode
+0000000000007e40 000000000000018e T sp_encode
+0000000000001a20 0000000000006027 T sp_parallel
+0000000000007fd0 0000000000000016 T sp_sum
+lanes=4 ASM bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 3.768 4.383 3.982 4.414 4.484
+0000000000006680 00000000000001aa T sp_decode
+0000000000006830 000000000000019e T sp_encode
+0000000000001a20 0000000000004ac6 T sp_parallel
+00000000000069d0 0000000000000016 T sp_sum
+lanes=8 C bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 4.780 4.219 4.724 4.637 5.233
+0000000000007cc0 00000000000001fa T sp_decode
+0000000000007ec0 000000000000018e T sp_encode
+0000000000001a20 00000000000060a6 T sp_parallel
+0000000000008050 0000000000000016 T sp_sum
+lanes=8 ASM bits=3173 encode/decode/interleaved/decode+sum/fused ns per digit 3.343 4.170 3.836 4.205 4.128
+0000000000006680 00000000000001aa T sp_decode
+0000000000006830 000000000000019e T sp_encode
+0000000000001a20 0000000000004ac6 T sp_parallel
+00000000000069d0 0000000000000016 T sp_sum
+NZX1 genesis fast
+NZR1 12378 NZX1 header only 12347 model only 12177 initial 11632 chosen 11417 split 0 window 4096
+8c206e6c2a391945387f68514484ef859e6299e8b55d1a6295031d5f06ecaf52  /tmp/nzr/genesis.bin
+be625ee9c83ba0590bafe19b432c2dc724391642d543e46ecf0f21fe215c5f3d  /tmp/tmp.9CutMN3jSt/genesis.nzx
+Zstd level 1 checksum bytes 11849
+Zstd level 9 checksum bytes 10957
+Zstd level 19 checksum bytes 10356
+{"codec":"NZX1","output_bytes":47986,"wire_bytes":11417,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[133945.94,133968.47,122694.20,120098.28,117063.59,124725.86,129518.98,131525.12,121588.03,140347.56,121224.98],"zstd_ns":[36277.55,32785.12,35486.05,34696.11,35271.20,35012.36,35955.83,35212.67,34738.36,32731.30,33741.72]}
+Output 47986 B, NZX1 11417 B 124.73 us, Zstd-3 plus checksum 11538 B 35.01 us
+NZX1 explicit workspace 33792 B, Zstd reused context 95992 B
+NZX1 genesis ranked
+NZR1 12378 NZX1 header only 12347 model only 12165 initial 11623 chosen 11408 split 0 window 4096
+8c206e6c2a391945387f68514484ef859e6299e8b55d1a6295031d5f06ecaf52  /tmp/nzr/genesis.bin
+f2e813a9f07aa93cee71655be77d60b25216c2f46dc15c674cf8a31e409c0be0  /tmp/tmp.9CutMN3jSt/genesis.nzx
+Zstd level 1 checksum bytes 11849
+Zstd level 9 checksum bytes 10957
+Zstd level 19 checksum bytes 10356
+{"codec":"NZX1","output_bytes":47986,"wire_bytes":11408,"zstd_bytes":11538,"zstd_version":"1.5.7","batch":64,"nzr_ns":[763200.06,765300.41,765765.61,762376.95,750338.72,746422.39,764638.62,760935.72,777991.47,760324.34,780009.27],"zstd_ns":[39861.83,34075.95,33756.58,34046.86,38044.41,32976.98,36178.66,32530.20,36457.83,35348.95,34633.52]}
+Output 47986 B, NZX1 11408 B 763.20 us, Zstd-3 plus checksum 11538 B 34.63 us
+NZX1 explicit workspace 33792 B, Zstd reused context 95992 B
+NZX1 sdo fast
+NZR1 7182 NZX1 header only 7151 model only 7022 initial 6855 chosen 6738 split 0 window 4096
+9a9779e49a9ee2c83034a2d9027acc80c021e6f64f687f4dd01c3f11bb170086  /tmp/nzr/sdo.bin
+f851559d4f6cc005f1cc3ec16ef61b349053df3979153387cc95806c947fec88  /tmp/tmp.9CutMN3jSt/sdo.nzx
+Zstd level 1 checksum bytes 7848
+Zstd level 9 checksum bytes 7237
+Zstd level 19 checksum bytes 6831
+{"codec":"NZX1","output_bytes":28084,"wire_bytes":6738,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[74794.39,88970.81,92866.19,78801.50,74372.83,85986.95,76034.22,72990.59,77544.45,75979.75,97885.11],"zstd_ns":[23955.78,23955.62,25078.23,23739.83,24805.03,25029.11,24424.45,22144.78,27375.28,24623.50,24890.16]}
+Output 28084 B, NZX1 6738 B 77.54 us, Zstd-3 plus checksum 7717 B 24.62 us
+NZX1 explicit workspace 33792 B, Zstd reused context 95992 B
+NZX1 sdo ranked
+NZR1 7182 NZX1 header only 7151 model only 7003 initial 6836 chosen 6719 split 0 window 4096
+9a9779e49a9ee2c83034a2d9027acc80c021e6f64f687f4dd01c3f11bb170086  /tmp/nzr/sdo.bin
+87b7e336554391c87a9605970e79dc06eb8fb361df43a67fe0c1ce9204200e78  /tmp/tmp.9CutMN3jSt/sdo.nzx
+Zstd level 1 checksum bytes 7848
+Zstd level 9 checksum bytes 7237
+Zstd level 19 checksum bytes 6831
+{"codec":"NZX1","output_bytes":28084,"wire_bytes":6719,"zstd_bytes":7717,"zstd_version":"1.5.7","batch":64,"nzr_ns":[649560.50,674862.83,777104.48,684335.00,659441.58,710747.28,649033.92,791997.45,765099.59,754161.62,628876.19],"zstd_ns":[26218.55,26786.28,28836.38,22214.42,23240.64,22231.31,23802.75,27167.78,28834.50,30499.66,22880.27]}
+Output 28084 B, NZX1 6719 B 684.34 us, Zstd-3 plus checksum 7717 B 26.22 us
+NZX1 explicit workspace 33792 B, Zstd reused context 95992 B
+NZX1 archive fast
+NZR1 4978 NZX1 header only 4947 model only 4884 initial 4750 chosen 4688 split 0 window 1024
+b4434e2da970051cb22f19b446ab6b1d67b5a40f98fac36ebcf429d5ae75904a  /tmp/tmp.9CutMN3jSt/archive.bin
+8152cf21dbb12781dc1845bc7ad20f3aebc85a8966e81f265fe0801a980818ac  /tmp/tmp.9CutMN3jSt/archive.nzx
+Zstd level 1 checksum bytes 4624
+Zstd level 9 checksum bytes 4344
+Zstd level 19 checksum bytes 4174
+{"codec":"NZX1","output_bytes":16178,"wire_bytes":4688,"zstd_bytes":4550,"zstd_version":"1.5.7","batch":64,"nzr_ns":[38880.36,38934.97,37423.48,36990.33,35610.91,35766.16,40288.88,37855.06,37263.25,35889.47,35515.16],"zstd_ns":[14651.03,14249.66,14860.58,14293.16,14499.25,14569.20,14816.28,14244.81,14522.89,15196.86,14413.34]}
+Output 16178 B, NZX1 4688 B 37.26 us, Zstd-3 plus checksum 4550 B 14.52 us
+NZX1 explicit workspace 33792 B, Zstd reused context 95992 B
+NZX1 archive ranked
+NZR1 4978 NZX1 header only 4947 model only 4873 initial 4739 chosen 4677 split 0 window 1024
+b4434e2da970051cb22f19b446ab6b1d67b5a40f98fac36ebcf429d5ae75904a  /tmp/tmp.9CutMN3jSt/archive.bin
+9084d2345d1cbbd466f192b95222c0528b6c5967363fb5adb5eb5933d2fd6028  /tmp/tmp.9CutMN3jSt/archive.nzx
+Zstd level 1 checksum bytes 4624
+Zstd level 9 checksum bytes 4344
+Zstd level 19 checksum bytes 4174
+{"codec":"NZX1","output_bytes":16178,"wire_bytes":4677,"zstd_bytes":4550,"zstd_version":"1.5.7","batch":64,"nzr_ns":[591826.69,632849.64,678200.73,833981.22,887004.48,717410.48,587794.09,603269.97,627039.05,599664.86,599147.53],"zstd_ns":[15495.75,14947.89,14828.02,24939.12,34136.67,19850.88,15829.36,14791.41,20004.38,15084.66,17616.73]}
+Output 16178 B, NZX1 4677 B 627.04 us, Zstd-3 plus checksum 4550 B 15.83 us
+NZX1 explicit workspace 33792 B, Zstd reused context 95992 B
