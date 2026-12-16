@@ -65,3 +65,7 @@ Generate a restricted adaptive header with `--modes 1`, `3`, `7` or `15` (any od
 Adaptive `--consumer u8|u16|u32|u64|sum` specializes output without changing the wire. [Matched consumer benchmarks](benchmarks/results/2026-12-01-consumers.md).
 
 [Independent support SIMD, reversible causal delta and bounded symbol dictionary](docs/CAUSAL_KERNELS.md) provide separately checked kernels. Adaptive `--support-profile scalar|compact|pair|tiled|hybrid` selects same-wire reconstruction; [full-wire measured selector](generator/select_adaptive_support.py) applies explicit latency and object-size constraints. [Support profile measurements](benchmarks/results/2026-12-01-support-profiles.md) include losing cases. Scalar remains the default.
+
+## Relationship to Niron SDO
+
+NiCE is independent of the compiler and remains a bounded, allocation-free codec with its own wire contracts. The [SDO roadmap](https://github.com/luwn-dev/Niron-SDO/blob/main/docs/DEVELOPMENT_ROADMAP.md) considers future bounded network channels and replay as potential consumers of measured encoding profiles; no codec integration, causal guarantee or proof format is claimed. Keep caller-owned buffers and versioned checked decoders; canonical encoding is not authentication.
